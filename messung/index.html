@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Kamera-Messung</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Mess-Seite: Wie viele Bildpunkte liefert die Kamera in der Seite am iPhone?
+     Nur zum Messen. Nichts wird hochgeladen, die Seite macht keine Netzwerk-Anfragen. */
+  :root {
+    --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #475569;
+    --line: #cbd5e1; --accent: #2563eb; --on-accent: #ffffff; --ok: #166534; --warn: #9a3412;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #cbd5e1;
+      --line: #475569; --accent: #60a5fa; --on-accent: #0f172a; --ok: #86efac; --warn: #fdba74;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+    background: var(--bg); color: var(--text);
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 15px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 14px; }
+  button, .filebtn {
+    display: block; width: 100%; min-height: 50px; margin: 0 0 10px; padding: 10px 14px;
+    border-radius: 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent);
+    font: inherit; font-weight: 600; text-align: center; cursor: pointer;
+  }
+  button.second, .filebtn { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .45; }
+  .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .filebtn { position: relative; line-height: 28px; }
+  video { display: block; width: 100%; max-height: 46vh; background: #000; border-radius: 10px; margin: 0 0 10px; object-fit: contain; }
+  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 15px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li.res { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  li.res:first-child { border-top: 0; }
+  li.res img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #000; }
+  .weg { font-weight: 600; }
+  .note { color: var(--warn); font-size: 15px; }
+  .good { color: var(--ok); }
+</style>
+</head>
+<body>
+
+<h1>Kamera-Messung</h1>
+<p class="muted">Nur zum Messen. Nichts wird hochgeladen, die Fotos bleiben auf dieser Seite.</p>
+
+<div class="card">
+  <h2>1. Kamera in der Seite</h2>
+  <video id="video" playsinline muted autoplay></video>
+  <button id="start">Kamera starten</button>
+  <button id="max" class="second" disabled>Höchste Auflösung anfordern</button>
+  <button id="frame" disabled>Foto aus dem Live-Bild</button>
+  <button id="still" class="second" disabled>Foto als Standbild</button>
+  <p id="cam-note" class="note" role="status"></p>
+  <dl>
+    <dt>Live-Bild</dt><dd id="live">–</dd>
+    <dt>Höchstens möglich</dt><dd id="caps">–</dd>
+    <dt>Standbild</dt><dd id="still-info">–</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h2>2. Zum Vergleich: iPhone-Kamera</h2>
+  <label class="filebtn">Mit der iPhone-Kamera fotografieren
+    <input id="native" type="file" accept="image/*" capture="environment">
+  </label>
+</div>
+
+<div class="card">
+  <h2>Ergebnisse</h2>
+  <p id="last" class="big">Noch kein Foto</p>
+  <ol id="list"></ol>
+  <button id="save" class="second" disabled>Alle Fotos in „Fotos“ sichern</button>
+  <p id="save-note" class="muted" role="status"></p>
+</div>
+
+<div class="card">
+  <h2>Gerät</h2>
+  <p id="ua" class="muted" style="word-break: break-word; margin: 0"></p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var video = $('video');
+  var stream = null, track = null, lastBlob = null, count = 0, all = [];
+
+  $('ua').textContent = navigator.userAgent;
+
+  function fmt(w, h) {
+    var mp = (w * h / 1e6);
+    return w + ' × ' + h + ' (' + mp.toFixed(1).replace('.', ',') + ' Megapixel)';
+  }
+  function kb(bytes) {
+    return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(bytes / 1024) + ' KB';
+  }
+  function note(text) { $('cam-note').textContent = text || ''; }
+
+  function showLive() {
+    if (!track) return;
+    var s = track.getSettings ? track.getSettings() : {};
+    var w = video.videoWidth || s.width, h = video.videoHeight || s.height;
+    $('live').textContent = w && h ? fmt(w, h) : 'unbekannt';
+    var c = track.getCapabilities ? track.getCapabilities() : null;
+    if (c && c.width && c.height && c.width.max && c.height.max) {
+      $('caps').textContent = fmt(c.width.max, c.height.max);
+    } else {
+      $('caps').textContent = 'gibt der Browser nicht an';
+    }
+  }
+
+  function addResult(weg, blob, w, h) {
+    count += 1;
+    lastBlob = blob;
+    all.push(blob);
+    $('last').textContent = w + ' × ' + h;
+    var li = document.createElement('li');
+    li.className = 'res';
+    var img = document.createElement('img');
+    img.alt = '';
+    img.src = URL.createObjectURL(blob);
+    var div = document.createElement('div');
+    var a = document.createElement('div');
+    a.className = 'weg';
+    a.textContent = count + '. ' + weg;
+    var b = document.createElement('div');
+    b.textContent = fmt(w, h) + ' · ' + kb(blob.size);
+    div.appendChild(a); div.appendChild(b);
+    li.appendChild(img); li.appendChild(div);
+    $('list').insertBefore(li, $('list').firstChild);
+    $('save').disabled = false;
+  }
+
+  function sizeOf(blob) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve({ w: img.naturalWidth, h: img.naturalHeight }); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Bild lässt sich nicht lesen')); };
+      img.src = url;
+    });
+  }
+
+  $('start').addEventListener('click', function () {
+    note('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      note('Dieser Browser gibt der Seite keine Kamera (braucht eine https-Adresse).');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } }
+    }).then(function (s) {
+      stream = s;
+      track = s.getVideoTracks()[0];
+      video.srcObject = s;
+      return video.play();
+    }).then(function () {
+      $('frame').disabled = false;
+      $('max').disabled = false;
+      $('start').textContent = 'Kamera läuft';
+      $('start').disabled = true;
+      if ('ImageCapture' in window) {
+        $('still').disabled = false;
+        $('still-info').textContent = 'kann dieser Browser';
+      } else {
+        $('still-info').textContent = 'kann dieser Browser nicht';
+      }
+      setTimeout(showLive, 400);
+    }).catch(function (err) {
+      note('Kamera nicht bekommen: ' + (err && err.name ? err.name : err));
+    });
+  });
+
+  video.addEventListener('resize', showLive);
+
+  $('max').addEventListener('click', function () {
+    if (!track) return;
+    var c = track.getCapabilities ? track.getCapabilities() : null;
+    var want = c && c.width && c.width.max
+      ? { width: { ideal: c.width.max }, height: { ideal: c.height.max } }
+      : { width: { ideal: 9999 }, height: { ideal: 9999 } };
+    note('');
+    track.applyConstraints(want).then(function () {
+      setTimeout(showLive, 600);
+    }).catch(function (err) {
+      note('Höhere Auflösung abgelehnt: ' + (err && err.name ? err.name : err));
+    });
+  });
+
+  $('frame').addEventListener('click', function () {
+    var w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) { note('Das Live-Bild ist noch nicht da.'); return; }
+    var canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+    canvas.toBlob(function (blob) {
+      if (!blob) { note('Foto ließ sich nicht erzeugen.'); return; }
+      addResult('Kamera in der Seite, Live-Bild', blob, w, h);
+    }, 'image/jpeg', 0.9);
+  });
+
+  $('still').addEventListener('click', function () {
+    if (!track || !('ImageCapture' in window)) return;
+    note('');
+    var blob;
+    new ImageCapture(track).takePhoto().then(function (b) {
+      blob = b;
+      return sizeOf(b);
+    }).then(function (s) {
+      addResult('Kamera in der Seite, Standbild', blob, s.w, s.h);
+    }).catch(function (err) {
+      note('Standbild ging nicht: ' + (err && err.name ? err.name : err));
+    });
+  });
+
+  $('native').addEventListener('change', function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    sizeOf(file).then(function (s) {
+      addResult('iPhone-Kamera', file, s.w, s.h);
+    }).catch(function () {
+      count += 1;
+      lastBlob = file;
+      all.push(file);
+      $('last').textContent = 'Größe unbekannt';
+      $('save').disabled = false;
+      var li = document.createElement('li');
+      li.textContent = count + '. iPhone-Kamera: ' + (file.type || 'unbekanntes Format') + ', ' + kb(file.size) + ' – lässt sich hier nicht anzeigen';
+      $('list').insertBefore(li, $('list').firstChild);
+    });
+  });
+
+  $('save').addEventListener('click', function () {
+    var out = $('save-note');
+    if (!all.length) return;
+    var files = all.map(function (b, i) {
+      var heic = /hei[cf]/i.test(b.type || '');
+      return new File([b], 'messung-' + (i + 1) + (heic ? '.heic' : '.jpg'), { type: b.type || 'image/jpeg' });
+    });
+    if (!navigator.canShare || !navigator.canShare({ files: files })) {
+      out.textContent = 'Dieser Browser kann von einer Seite aus keine Fotos weitergeben.';
+      return;
+    }
+    navigator.share({ files: files }).then(function () {
+      out.textContent = files.length + (files.length === 1 ? ' Foto' : ' Fotos') + ' weitergegeben. Stand dort „Bilder sichern“?';
+    }).catch(function (err) {
+      out.textContent = err && err.name === 'AbortError' ? 'Abgebrochen.' : 'Weitergeben ging nicht: ' + (err && err.name ? err.name : err);
+    });
+  });
+})();
+</script>
+</body>
+</html>
