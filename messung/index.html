@@ -20,6 +20,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
     background: var(--bg); color: var(--text);
@@ -51,6 +52,12 @@
   .weg { font-weight: 600; }
   .note { color: var(--warn); font-size: 15px; }
   .good { color: var(--ok); }
+  h3 { font-size: 15px; margin: 14px 0 8px; color: var(--muted); font-weight: 600; }
+  .cams button { text-align: left; font-weight: 500; }
+  .cams button[aria-pressed="true"] { font-weight: 700; }
+  input[type=range] { width: 100%; height: 44px; margin: 0 0 6px; accent-color: var(--accent); }
+  .row { display: flex; gap: 10px; }
+  .row button { flex: 1; }
 </style>
 </head>
 <body>
@@ -67,10 +74,26 @@
   <button id="still" class="second" disabled>Foto als Standbild</button>
   <p id="cam-note" class="note" role="status"></p>
   <dl>
+    <dt>Kamera</dt><dd id="cam-name">–</dd>
     <dt>Live-Bild</dt><dd id="live">–</dd>
     <dt>Höchstens möglich</dt><dd id="caps">–</dd>
     <dt>Standbild</dt><dd id="still-info">–</dd>
+    <dt>Zoom</dt><dd id="zoom-info">–</dd>
+    <dt>Licht</dt><dd id="torch-info">–</dd>
   </dl>
+
+  <h3>Objektiv wählen (für 0,5)</h3>
+  <div id="cams" class="cams"><p class="muted">Erst die Kamera starten.</p></div>
+
+  <div id="zoombox" hidden>
+    <h3>Zoom: <span id="zoom-now">–</span></h3>
+    <input id="zoom" type="range" aria-label="Zoom">
+    <div class="row">
+      <button id="zoom-min" class="second">Weitester Blick</button>
+      <button id="zoom-max" class="second">Nächster Blick</button>
+    </div>
+  </div>
+  <button id="torch" class="second" hidden aria-pressed="false">Licht einschalten</button>
 </div>
 
 <div class="card">
@@ -110,6 +133,11 @@
     return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(bytes / 1024) + ' KB';
   }
   function note(text) { $('cam-note').textContent = text || ''; }
+  function camTag() {
+    var out = track && track.label ? ' · ' + track.label : '';
+    if (!$('zoombox').hidden) out += ' · Zoom ' + $('zoom-now').textContent;
+    return out;
+  }
 
   function showLive() {
     if (!track) return;
@@ -156,16 +184,19 @@
     });
   }
 
-  $('start').addEventListener('click', function () {
+  function num(v) { return (Math.round(v * 10) / 10).toFixed(1).replace('.', ','); }
+
+  function stopStream() {
+    if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); });
+    stream = null; track = null;
+  }
+
+  function openCamera(deviceId) {
     note('');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      note('Dieser Browser gibt der Seite keine Kamera (braucht eine https-Adresse).');
-      return;
-    }
-    navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } }
-    }).then(function (s) {
+    stopStream();
+    var want = { width: { ideal: 4032 }, height: { ideal: 3024 } };
+    if (deviceId) want.deviceId = { exact: deviceId }; else want.facingMode = { ideal: 'environment' };
+    return navigator.mediaDevices.getUserMedia({ audio: false, video: want }).then(function (s) {
       stream = s;
       track = s.getVideoTracks()[0];
       video.srcObject = s;
@@ -181,10 +212,96 @@
       } else {
         $('still-info').textContent = 'kann dieser Browser nicht';
       }
+      $('cam-name').textContent = track.label || 'ohne Namen';
+      setupZoom();
       setTimeout(showLive, 400);
+      return listCameras();
     }).catch(function (err) {
       note('Kamera nicht bekommen: ' + (err && err.name ? err.name : err));
     });
+  }
+
+  function listCameras() {
+    if (!navigator.mediaDevices.enumerateDevices) return;
+    return navigator.mediaDevices.enumerateDevices().then(function (devs) {
+      var cams = devs.filter(function (d) { return d.kind === 'videoinput'; });
+      var box = $('cams');
+      box.textContent = '';
+      var current = track && track.getSettings ? track.getSettings().deviceId : '';
+      if (cams.length < 2) {
+        var p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = 'Der Browser nennt nur eine Kamera.';
+        box.appendChild(p);
+        return;
+      }
+      cams.forEach(function (d, i) {
+        var b = document.createElement('button');
+        var on = d.deviceId === current;
+        b.className = 'second';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.textContent = (on ? '✓ ' : '') + (d.label || 'Kamera ' + (i + 1));
+        b.addEventListener('click', function () { openCamera(d.deviceId); });
+        box.appendChild(b);
+      });
+    });
+  }
+
+  function setupZoom() {
+    var c = track && track.getCapabilities ? track.getCapabilities() : {};
+    var z = c && c.zoom;
+    if (z && typeof z.max === 'number' && z.max > z.min) {
+      var s = track.getSettings ? track.getSettings() : {};
+      var r = $('zoom');
+      r.min = z.min; r.max = z.max; r.step = z.step || 0.1;
+      r.value = typeof s.zoom === 'number' ? s.zoom : z.min;
+      $('zoom-info').textContent = 'von ' + num(z.min) + ' bis ' + num(z.max);
+      $('zoom-now').textContent = num(Number(r.value));
+      $('zoombox').hidden = false;
+    } else {
+      $('zoombox').hidden = true;
+      $('zoom-info').textContent = 'gibt der Browser nicht her';
+    }
+    var hasTorch = !!(c && c.torch);
+    $('torch-info').textContent = hasTorch ? 'kann diese Kamera' : 'kann diese Kamera nicht';
+    $('torch').hidden = !hasTorch;
+    $('torch').setAttribute('aria-pressed', 'false');
+    $('torch').textContent = 'Licht einschalten';
+  }
+
+  function setZoom(v) {
+    if (!track) return;
+    v = Number(v);
+    track.applyConstraints({ advanced: [{ zoom: v }] }).then(function () {
+      $('zoom').value = v;
+      $('zoom-now').textContent = num(v);
+    }).catch(function (err) {
+      note('Zoom abgelehnt: ' + (err && err.name ? err.name : err));
+    });
+  }
+
+  $('zoom').addEventListener('input', function () { setZoom(this.value); });
+  $('zoom-min').addEventListener('click', function () { setZoom($('zoom').min); });
+  $('zoom-max').addEventListener('click', function () { setZoom($('zoom').max); });
+
+  $('torch').addEventListener('click', function () {
+    if (!track) return;
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    var btn = this;
+    track.applyConstraints({ advanced: [{ torch: on }] }).then(function () {
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? 'Licht ausschalten' : 'Licht einschalten';
+    }).catch(function (err) {
+      note('Licht abgelehnt: ' + (err && err.name ? err.name : err));
+    });
+  });
+
+  $('start').addEventListener('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      note('Dieser Browser gibt der Seite keine Kamera (braucht eine https-Adresse).');
+      return;
+    }
+    openCamera(null);
   });
 
   video.addEventListener('resize', showLive);
@@ -211,7 +328,7 @@
     canvas.getContext('2d').drawImage(video, 0, 0, w, h);
     canvas.toBlob(function (blob) {
       if (!blob) { note('Foto ließ sich nicht erzeugen.'); return; }
-      addResult('Kamera in der Seite, Live-Bild', blob, w, h);
+      addResult('Kamera in der Seite, Live-Bild' + camTag(), blob, w, h);
     }, 'image/jpeg', 0.9);
   });
 
@@ -223,7 +340,7 @@
       blob = b;
       return sizeOf(b);
     }).then(function (s) {
-      addResult('Kamera in der Seite, Standbild', blob, s.w, s.h);
+      addResult('Kamera in der Seite, Standbild' + camTag(), blob, s.w, s.h);
     }).catch(function (err) {
       note('Standbild ging nicht: ' + (err && err.name ? err.name : err));
     });
