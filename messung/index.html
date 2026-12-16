@@ -2,385 +2,915 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Kamera-Messung</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Kamera – Entwurf</title>
+<!-- Leeres Symbol: Der Browser soll nicht einmal nach /favicon.ico fragen. -->
 <link rel="icon" href="data:,">
+<!--
+  Entwurf zum Ausprobieren am iPhone (17.12.2026).
+  Jede Kategorie ist ein Auslöser: ein Tipp = Foto gemacht und zugeordnet.
+  Nichts wird hochgeladen. Der offene Auftrag liegt nur in IndexedDB dieses Browsers,
+  damit er lange Pausen (Handy gesperrt, Seite geschlossen) übersteht.
+  Keine Abhängigkeiten, keine Netzwerk-Anfragen, keine Fremdschriften.
+  Symbole: Tabler Icons (MIT-Lizenz), teils angepasst.
+-->
 <style>
-  /* Mess-Seite: Wie viele Bildpunkte liefert die Kamera in der Seite am iPhone?
-     Nur zum Messen. Nichts wird hochgeladen, die Seite macht keine Netzwerk-Anfragen. */
   :root {
-    --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #475569;
-    --line: #cbd5e1; --accent: #2563eb; --on-accent: #ffffff; --ok: #166534; --warn: #9a3412;
+    color-scheme: dark;
+    --accent: #2563eb; --accent-hi: #3b82f6;
+    /* Blätter und Durchsicht: hell */
+    --s-bg: #ffffff; --s-bg2: #f1f5f9; --s-ink: #0f172a; --s-muted: #475569; --s-line: #e2e8f0;
+    --s-chip: #f1f5f9; --s-ok: #15803d; --s-todo: #c2410c; --s-accent: #2563eb; --s-accent-ink: #ffffff;
+    --s-backdrop: rgba(15, 23, 42, .45);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #cbd5e1;
-      --line: #475569; --accent: #60a5fa; --on-accent: #0f172a; --ok: #86efac; --warn: #fdba74;
+      --s-bg: #131c2e; --s-bg2: #0b1220; --s-ink: #f1f5f9; --s-muted: #a3b1c6; --s-line: #263349;
+      --s-chip: #1e2a40; --s-ok: #4ade80; --s-todo: #fb923c; --s-accent: #3b82f6; --s-accent-ink: #ffffff;
+      --s-backdrop: rgba(0, 0, 0, .6);
     }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body {
-    margin: 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
-    background: var(--bg); color: var(--text);
-    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  h2 { font-size: 17px; margin: 0 0 8px; }
-  p { margin: 0 0 12px; }
-  .muted { color: var(--muted); font-size: 15px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 14px; }
-  button, .filebtn {
-    display: block; width: 100%; min-height: 50px; margin: 0 0 10px; padding: 10px 14px;
-    border-radius: 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent);
-    font: inherit; font-weight: 600; text-align: center; cursor: pointer;
-  }
-  button.second, .filebtn { background: transparent; color: var(--accent); }
-  button:disabled { opacity: .45; }
-  .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .filebtn { position: relative; line-height: 28px; }
-  video { display: block; width: 100%; max-height: 46vh; background: #000; border-radius: 10px; margin: 0 0 10px; object-fit: contain; }
-  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 15px; }
-  dt { color: var(--muted); }
-  dd { margin: 0; font-variant-numeric: tabular-nums; }
-  ol { margin: 0; padding: 0; list-style: none; }
-  li.res { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
-  li.res:first-child { border-top: 0; }
-  li.res img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #000; }
-  .weg { font-weight: 600; }
-  .note { color: var(--warn); font-size: 15px; }
-  .good { color: var(--ok); }
-  h3 { font-size: 15px; margin: 14px 0 8px; color: var(--muted); font-weight: 600; }
-  .cams button { text-align: left; font-weight: 500; }
-  .cams button[aria-pressed="true"] { font-weight: 700; }
-  input[type=range] { width: 100%; height: 44px; margin: 0 0 6px; accent-color: var(--accent); }
-  .row { display: flex; gap: 10px; }
-  .row button { flex: 1; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #000; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { position: fixed; inset: 0; color: #fff;
+    font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; touch-action: manipulation; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+    touch-action: manipulation; }
+  svg.ic { width: 1em; height: 1em; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- Kamera-Ansicht ---------- */
+  #app { position: absolute; inset: 0; display: flex; flex-direction: column; }
+
+  .top { flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+    padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left)); }
+  .status { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; flex: 1 1 auto;
+    padding: 0 12px 0 6px; border-radius: 22px; background: rgba(255, 255, 255, .1); text-align: left; }
+  .status-mark { display: grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+    border: 2px dashed #fdba74; color: #fdba74; font-weight: 750; font-size: 15px; }
+  .status.is-done .status-mark { border: 0; background: #22c55e; color: #052e16; }
+  .status.is-done .status-mark svg { font-size: 18px; stroke-width: 3; }
+  .status-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+  .status-title { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-sub { font-size: 12px; color: rgba(255, 255, 255, .72); white-space: nowrap; }
+  .status-sub .draft { color: #fcd34d; }
+  .round { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(255, 255, 255, .1); font-size: 22px; }
+  .round[aria-pressed="true"] { background: #fde047; color: #1c1917; }
+
+  .stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: none; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.go { animation: flash .22s ease-out; }
+  @keyframes flash { from { opacity: .7; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .flash.go { animation: flash-r .3s step-end; } @keyframes flash-r { from { opacity: .35; } to { opacity: 0; } } }
+
+  .zoom-tag { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); min-height: 32px; min-width: 56px;
+    padding: 0 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); font-size: 14px; font-weight: 650;
+    display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+  .shot-tag { position: absolute; left: 50%; bottom: 60px; transform: translate(-50%, 6px); opacity: 0;
+    display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 16px; background: rgba(0, 0, 0, .62);
+    font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+  /* Ausblenden über die Animation selbst, nicht über einen Zeitgeber: hängt nicht, wenn die Seite gerade rechnet */
+  .shot-tag.show { animation: shot 1.1s ease-out forwards; }
+  @keyframes shot { 0% { opacity: 0; transform: translate(-50%, 6px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+  .shot-tag svg { color: #86efac; stroke-width: 3; }
+
+  .lenses { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; gap: 2px;
+    padding: 0 3px; border-radius: 24px; background: rgba(0, 0, 0, .45); }
+  .lens { width: 44px; height: 44px; display: grid; place-items: center; }
+  .lens span { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 3px; border-radius: 17px;
+    background: rgba(255, 255, 255, .14); font-size: 12px; font-weight: 650; }
+  .lens[aria-pressed="true"] span { background: #fff; color: #000; font-size: 13px; font-weight: 750; }
+
+  .cam-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 24px; text-align: center; font-size: 16px; color: rgba(255, 255, 255, .85); }
+  .cam-msg button { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--accent); font-weight: 650; }
+
+  /* Auslöser-Reihe */
+  .controls { flex: 0 0 auto; padding-bottom: env(safe-area-inset-bottom); background: #000; }
+  .shutters { display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x;
+    padding: 8px calc(8px + env(safe-area-inset-right)) 4px calc(8px + env(safe-area-inset-left));
+    overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .shutters::-webkit-scrollbar { display: none; }
+  /* 5,35 Auslöser je Breite: die vier Pflicht-Auslöser und „Ohne“ ganz, der sechste lugt an */
+  .sh { flex: 0 0 calc((100vw - 16px) / 5.35); display: flex; flex-direction: column; align-items: center;
+    gap: 3px; padding: 2px 0; min-width: 62px; }
+  .sh-ring { position: relative; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, .92); background: rgba(255, 255, 255, .12); transition: transform .08s; }
+  .sh-ring svg { font-size: 26px; stroke-width: 1.8; }
+  .sh:active .sh-ring { transform: scale(.9); background: rgba(255, 255, 255, .3); }
+  .sh.is-missing .sh-ring { border-style: dashed; border-color: #fdba74; }
+  .sh.is-ohne .sh-ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #fff; }
+  .sh.is-ohne .sh-ring { background: transparent; }
+  .sh-name { font-size: 12px; font-weight: 650; line-height: 1.15; white-space: nowrap; }
+  .sh-sub { display: flex; align-items: center; gap: 2px; height: 14px; font-size: 11px; font-weight: 650;
+    line-height: 14px; white-space: nowrap; }
+  .sh.is-missing .sh-sub { color: #fdba74; }
+  .sh.has .sh-sub { color: #86efac; }
+  .sh.has .sh-sub svg { stroke-width: 3; font-size: 11px; }
+  .sh.is-pflicht-sep { margin-right: 0; }
+
+  .bar { display: flex; align-items: center; gap: 10px;
+    padding: 6px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
+  .thumb { position: relative; flex: 0 0 auto; width: 52px; height: 52px; border-radius: 10px; overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, .85); background: #1e293b; display: grid; place-items: center; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb svg { font-size: 22px; color: rgba(255, 255, 255, .55); }
+  .thumb.bump { animation: bump .25s ease-out; }
+  @keyframes bump { 50% { transform: scale(1.12); } }
+  .thumb .n { position: absolute; right: 2px; bottom: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+    background: rgba(0, 0, 0, .7); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+  .pill { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px;
+    border-radius: 22px; font-size: 15px; font-weight: 650; white-space: nowrap; }
+  .pill svg { font-size: 19px; }
+  .pill.ghost { background: rgba(255, 255, 255, .1); }
+  .pill.blue { background: var(--accent); margin-left: auto; }
+  input[type=file] { display: none; }
+
+  /* ---------- Blätter und Durchsicht (hell/dunkel) ---------- */
+  .layer { position: absolute; inset: 0; z-index: 10; color: var(--s-ink); color-scheme: light dark; }
+  .backdrop { position: absolute; inset: 0; background: var(--s-backdrop); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; overflow-y: auto;
+    background: var(--s-bg); border-radius: 18px 18px 0 0; overscroll-behavior: contain; touch-action: pan-y;
+    padding: 8px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    -webkit-user-select: text; user-select: text; }
+  .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--s-line); margin: 0 auto 6px; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; }
+  .sheet-head h2 { margin: 0; font-size: 20px; font-weight: 700; flex: 1; }
+  .x { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--s-muted); font-size: 20px; }
+  .x span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--s-chip); }
+  .sum { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; font-size: 16px; font-weight: 650; }
+  .sum .status-mark { border-color: var(--s-todo); color: var(--s-todo); }
+  .sum.is-done .status-mark { border: 0; background: #22c55e; color: #052e16; }
+  .sum.is-done .status-mark svg { font-size: 18px; stroke-width: 3; }
+  .sum small { display: block; font-size: 13px; font-weight: 500; color: var(--s-muted); }
+  .rows { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--s-line); border-radius: 14px; overflow: hidden; }
+  .rows li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; font-size: 15px; }
+  .rows li + li { border-top: 1px solid var(--s-line); }
+  .rows .ico { font-size: 20px; color: var(--s-muted); }
+  .rows .nm { flex: 1; min-width: 0; }
+  .rows .st { display: flex; align-items: center; gap: 4px; font-weight: 650; font-size: 14px; }
+  .rows .st.ok { color: var(--s-ok); }
+  .rows .st.ok svg { stroke-width: 3; }
+  .rows .st.todo { color: var(--s-todo); }
+  .rows .st.todo i { width: 14px; height: 14px; border: 2px dashed currentColor; border-radius: 50%; }
+  .hint { margin: 0 0 14px; font-size: 14px; color: var(--s-muted); }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px;
+    border-radius: 14px; font-size: 17px; font-weight: 650; margin-top: 8px; }
+  .btn svg { font-size: 20px; }
+  .btn.primary { background: var(--s-accent); color: var(--s-accent-ink); }
+  .btn.second { background: var(--s-chip); color: var(--s-ink); }
+  .btn.plain { color: var(--s-accent); min-height: 44px; }
+  .btn:disabled { opacity: .5; }
+  .btn.is-saved { background: transparent; border: 2px solid var(--s-ok); color: var(--s-ok); }
+  .btn.is-saved svg { stroke-width: 3; }
+  .ask { margin-top: 10px; padding: 12px; border-radius: 14px; border: 2px dashed var(--s-todo); }
+  .ask p { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .ask .two { display: flex; gap: 8px; }
+  .ask .two .btn { flex: 1; }
+
+  /* Durchsicht */
+  .review { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--s-bg2); }
+  .rv-head { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; background: var(--s-bg);
+    padding: calc(4px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 4px calc(6px + env(safe-area-inset-left));
+    border-bottom: 1px solid var(--s-line); }
+  .rv-head .ttl { flex: 1; text-align: center; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .hbtn { display: flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 10px;
+    border-radius: 22px; color: var(--s-accent); font-size: 16px; font-weight: 600; }
+  .hbtn svg { font-size: 22px; }
+  .hbtn.del { color: var(--s-todo); }
+  .hbtn:disabled { opacity: .35; }
+  .rv-img { position: relative; flex: 1 1 auto; min-height: 120px; background: #000; touch-action: pan-y; }
+  .rv-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .rv-img .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #94a3b8; font-size: 15px; }
+  .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px; display: grid; place-items: center;
+    color: #fff; font-size: 26px; }
+  .nav span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 0, 0, .45); }
+  .nav.prev { left: 4px; } .nav.next { right: 4px; }
+  .nav:disabled { opacity: 0; pointer-events: none; }
+  .rv-info { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 52px; padding: 10px 14px 4px; font-size: 15px; background: var(--s-bg); }
+  .rv-info b { font-weight: 700; }
+  .rv-info .tag-ohne { display: inline-flex; align-items: center; gap: 5px; color: var(--s-todo); font-weight: 650; }
+  .rv-info .tag-ohne i { width: 12px; height: 12px; border: 2px dashed currentColor; border-radius: 50%; }
+  .rv-info .next-ohne { margin-left: auto; }
+  .chips { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--s-bg);
+    padding: 6px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  .chip { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 8px; border-radius: 12px;
+    background: var(--s-chip); color: var(--s-ink); font-size: 14px; font-weight: 600; text-align: left;
+    border: 2px solid transparent; }
+  .chip svg { font-size: 19px; color: var(--s-muted); }
+  .chip .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip[aria-pressed="true"] { background: var(--s-accent); color: #fff; border-color: var(--s-accent); }
+  .chip[aria-pressed="true"] svg { color: #fff; }
+  .chip.c-ohne { border-style: dashed; border-color: var(--s-line); }
+  .chip.c-ohne[aria-pressed="true"] { border-style: solid; }
+
+  .toast { position: absolute; left: 50%; transform: translateX(-50%); z-index: 30;
+    bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 4px;
+    width: max-content; max-width: calc(100vw - 24px); padding: 4px 4px 4px 16px; min-height: 48px; border-radius: 24px;
+    background: #0f172a; color: #fff; font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+  @media (prefers-color-scheme: dark) { .toast { background: #e2e8f0; color: #0f172a; } .toast button { color: #1d4ed8; } }
+  .toast span { padding-right: 8px; }
+  .toast button { min-height: 40px; padding: 0 14px; border-radius: 20px; color: #93c5fd; font-weight: 700; }
+  .toast.toast-top { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
 </style>
 </head>
 <body>
+<div id="app">
+  <header class="top">
+    <button class="status" id="status" type="button" aria-describedby="status-sub">
+      <span class="status-mark" id="status-mark" aria-hidden="true">4</span>
+      <span class="status-text">
+        <span class="status-title" id="status-title">4 Pflicht-Fotos fehlen</span>
+        <span class="status-sub" id="status-sub"><span id="status-count">Noch keine Fotos</span> · <span class="draft">Entwurf, nichts wird hochgeladen</span></span>
+      </span>
+    </button>
+    <button class="round" id="torch" type="button" aria-pressed="false" aria-label="Licht" hidden>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3l-2 3v12H9V9L7 6V3Z"/><path d="M7 6h10"/><path d="M12 13v2"/></svg>
+    </button>
+  </header>
 
-<h1>Kamera-Messung</h1>
-<p class="muted">Nur zum Messen. Nichts wird hochgeladen, die Fotos bleiben auf dieser Seite.</p>
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="flash" id="flash"></div>
+    <div class="cam-msg" id="cam-msg" hidden>
+      <p id="cam-msg-text">Kamera startet</p>
+      <button type="button" id="cam-retry" hidden>Kamera starten</button>
+    </div>
+    <button class="zoom-tag" id="zoom-tag" type="button" hidden aria-label="Zoom zurücksetzen">1,0×</button>
+    <div class="shot-tag" id="shot-tag" aria-hidden="true"></div>
+    <div class="lenses" id="lenses" role="group" aria-label="Objektiv" hidden></div>
+  </div>
 
-<div class="card">
-  <h2>1. Kamera in der Seite</h2>
-  <video id="video" playsinline muted autoplay></video>
-  <button id="start">Kamera starten</button>
-  <button id="max" class="second" disabled>Höchste Auflösung anfordern</button>
-  <button id="frame" disabled>Foto aus dem Live-Bild</button>
-  <button id="still" class="second" disabled>Foto als Standbild</button>
-  <p id="cam-note" class="note" role="status"></p>
-  <dl>
-    <dt>Kamera</dt><dd id="cam-name">–</dd>
-    <dt>Live-Bild</dt><dd id="live">–</dd>
-    <dt>Höchstens möglich</dt><dd id="caps">–</dd>
-    <dt>Standbild</dt><dd id="still-info">–</dd>
-    <dt>Zoom</dt><dd id="zoom-info">–</dd>
-    <dt>Licht</dt><dd id="torch-info">–</dd>
-  </dl>
-
-  <h3>Objektiv wählen (für 0,5)</h3>
-  <div id="cams" class="cams"><p class="muted">Erst die Kamera starten.</p></div>
-
-  <div id="zoombox" hidden>
-    <h3>Zoom: <span id="zoom-now">–</span></h3>
-    <input id="zoom" type="range" aria-label="Zoom">
-    <div class="row">
-      <button id="zoom-min" class="second">Weitester Blick</button>
-      <button id="zoom-max" class="second">Nächster Blick</button>
+  <div class="controls">
+    <div class="shutters" id="shutters" role="group" aria-label="Auslöser je Kategorie"></div>
+    <div class="bar">
+      <button class="thumb" id="thumb" type="button" aria-label="Fotos ansehen">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-9 8"/></svg>
+      </button>
+      <button class="pill ghost" id="gallery" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 14-3.5-3.5L6 18"/><path d="M20 8v6"/><path d="M17 11h6"/></svg>
+        Aus Galerie
+      </button>
+      <input type="file" id="file" accept="image/*" multiple>
+      <button class="pill blue" id="finish" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+        Auftrag fertig
+      </button>
     </div>
   </div>
-  <button id="torch" class="second" hidden aria-pressed="false">Licht einschalten</button>
 </div>
 
-<div class="card">
-  <h2>2. Zum Vergleich: iPhone-Kamera</h2>
-  <label class="filebtn">Mit der iPhone-Kamera fotografieren
-    <input id="native" type="file" accept="image/*" capture="environment">
-  </label>
+<!-- Durchsicht -->
+<div class="layer" id="review" hidden role="dialog" aria-modal="true" aria-labelledby="rv-title">
+  <div class="review">
+    <div class="rv-head">
+      <button class="hbtn" id="rv-close" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>Kamera
+      </button>
+      <div class="ttl" id="rv-title">Foto 1 von 1</div>
+      <button class="hbtn del" id="rv-del" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>Löschen
+      </button>
+    </div>
+    <div class="rv-img" id="rv-img">
+      <img id="rv-pic" alt="">
+      <div class="empty" id="rv-empty" hidden>Keine Fotos im Auftrag</div>
+      <button class="nav prev" id="rv-prev" type="button" aria-label="Voriges Foto"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></span></button>
+      <button class="nav next" id="rv-next" type="button" aria-label="Nächstes Foto"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span></button>
+    </div>
+    <div class="rv-info" id="rv-info"></div>
+    <div class="chips" id="chips" role="group" aria-label="Kategorie"></div>
+  </div>
 </div>
 
-<div class="card">
-  <h2>Ergebnisse</h2>
-  <p id="last" class="big">Noch kein Foto</p>
-  <ol id="list"></ol>
-  <button id="save" class="second" disabled>Alle Fotos in „Fotos“ sichern</button>
-  <p id="save-note" class="muted" role="status"></p>
+<!-- Auftrag fertig -->
+<div class="layer" id="done" hidden role="dialog" aria-modal="true" aria-labelledby="done-title">
+  <div class="backdrop" id="done-backdrop"></div>
+  <div class="sheet">
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="done-title">Auftrag fertig</h2>
+      <button class="x" id="done-close" type="button" aria-label="Schließen"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span></button>
+    </div>
+    <div class="sum" id="done-sum"></div>
+    <ul class="rows" id="done-rows"></ul>
+    <p class="hint" id="done-hint"></p>
+    <button class="btn primary" id="save" type="button"></button>
+    <button class="btn second" id="close-job" type="button">Auftrag abschließen</button>
+    <div class="ask" id="ask" hidden>
+      <p>Noch nicht in Fotos gesichert.</p>
+      <p class="hint" style="margin-bottom:6px">Beim Abschließen verschwinden sie von dieser Seite.</p>
+      <div class="two">
+        <button class="btn second" id="ask-no" type="button">Abbrechen</button>
+        <button class="btn primary" id="ask-yes" type="button">Abschließen</button>
+      </div>
+    </div>
+    <button class="btn plain" id="done-back" type="button">Weiter fotografieren</button>
+  </div>
 </div>
 
-<div class="card">
-  <h2>Gerät</h2>
-  <p id="ua" class="muted" style="word-break: break-word; margin: 0"></p>
-</div>
+<div class="toast" id="toast" hidden role="status"><span id="toast-text"></span><button type="button" id="toast-btn" hidden>Rückgängig</button></div>
+<div class="sr" id="live" aria-live="polite"></div>
 
 <script>
 (function () {
   'use strict';
-  var $ = function (id) { return document.getElementById(id); };
-  var video = $('video');
-  var stream = null, track = null, lastBlob = null, count = 0, all = [];
 
-  $('ua').textContent = navigator.userAgent;
+  // ---------- Kategorien (Reihenfolge wie in Mighty) ----------
+  var KATS = [
+    { key: 'FotoSchadensstelleVorInstandsetzung', name: 'Schadensstelle vor Instandsetzung', kurz: 'Vorher', pflicht: true,
+      icon: '<path d="M4 8a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M7 16v4"/><path d="M7.5 16l9-9"/><path d="M13.5 16l6.5-6.5"/><path d="M4 13.5l6.5-6.5"/><path d="M17 16v4"/><path d="M5 20h4"/><path d="M15 20h4"/><path d="M17 7V5"/><path d="M7 7V5"/>' },
+    { key: 'FotoTiefenlage', name: 'Tiefenlage', kurz: 'Tiefe', pflicht: true,
+      icon: '<path d="M3 5.5h18"/><path d="M5.5 7v12m0-9h2m-2 3h1.4m-1.4 3h2"/><path d="M11 7.5v10"/><path d="m9.2 9.3 1.8-1.8 1.8 1.8M9.2 15.7l1.8 1.8 1.8-1.8"/><circle cx="17.5" cy="17.5" r="2.5"/>' },
+    { key: 'FotoSeitlicheAbweichung', name: 'Seitliche Abweichung', kurz: 'Seite',
+      icon: '<path d="M8 5.5v11" stroke-dasharray="1.5 2" opacity=".65"/><circle cx="17" cy="15" r="2.5"/><path d="M8 8h9"/><path d="m9.8 6.2-1.8 1.8 1.8 1.8M15.2 6.2 17 8l-1.8 1.8"/><path d="M4.5 20h15m-12-2v2m3-1.3V20m3-2v2m3-1.3V20"/>' },
+    { key: 'FotoBeweisstueck', name: 'Beweisstück / beschädigte Stelle', kurz: 'Stelle', pflicht: true,
+      icon: '<path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M8 11a3 3 0 1 0 6 0a3 3 0 0 0-6 0"/><path d="M16 16l-2.5-2.5"/>' },
+    { key: 'FotoUmfeld', name: 'Umfeld', kurz: 'Umfeld', pflicht: true,
+      icon: '<path d="M16 5l3 3-2 1 4 4-3 1 4 4h-9"/><path d="M15 21v-3"/><path d="M8 13l-2-2"/><path d="M8 12l2-2"/><path d="M8 21V8"/><path d="M5.8 16a3 3 0 0 1-2.7-3.7a3 3 0 0 1 .3-4.8a3 3 0 0 1 4.6-3.7a3 3 0 0 1 4.6 3.7a3 3 0 0 1 .3 4.8a3 3 0 0 1-2.7 3.7z"/>' },
+    { key: 'FotoSchadenstelleNachInstandsetzung', name: 'Nach Instandsetzung', kurz: 'Nachher',
+      icon: '<circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/>' },
+    { key: 'FotoFirmierung', name: 'Firmierung / Firmenschilder', kurz: 'Firma',
+      icon: '<path d="M3 21h18"/><path d="M9 8h1"/><path d="M9 12h1"/><path d="M9 16h1"/><path d="M14 8h1"/><path d="M14 12h1"/><path d="M14 16h1"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/>' },
+    { key: 'FotoSituationVorOrt', name: 'Situation vor Ort', kurz: 'Vor Ort',
+      icon: '<path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0-6 0"/>' },
+    { key: 'FotoBarcode', name: 'Barcode am Mast', kurz: 'Barcode',
+      icon: '<path d="M4 7V6a2 2 0 0 1 2-2h2"/><path d="M4 17v1a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v1"/><path d="M16 20h2a2 2 0 0 0 2-2v-1"/><path d="M6.5 8.5v7"/><path d="M9 8.5v7"/><path d="M11.3 8.5v7"/><path d="M14 8.5v7"/><path d="M15.8 8.5v7"/><path d="M17.8 8.5v7"/>' },
+    { key: 'FotoLageplan', name: 'Lageplan des Schädigers', kurz: 'Lageplan',
+      icon: '<path d="M12 18.5l-3-1.5-6 3V7l6-3 6 3 6-3v7.5"/><path d="M9 4v13"/><path d="M15 7v5.5"/><path d="M21.1 20.1a3 3 0 1 0-4.2 0c.4.4 1.1 1 2.1 1.9c1-.9 1.8-1.5 2.1-1.9z"/><path d="M19 18v.01"/>' }
+  ];
+  var OHNE = { key: 'ohne', name: 'Ohne Zuordnung', kurz: 'Ohne', icon: '<circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/>' };
+  var BY = {}; KATS.concat([OHNE]).forEach(function (k) { BY[k.key] = k; });
+  // Reihe: Pflicht zuerst, dann „Ohne“, dann der Rest (Mighty-Reihenfolge)
+  var REIHE = KATS.filter(function (k) { return k.pflicht; }).concat([OHNE], KATS.filter(function (k) { return !k.pflicht; }));
+  var PFLICHT = KATS.filter(function (k) { return k.pflicht; });
 
-  function fmt(w, h) {
-    var mp = (w * h / 1e6);
-    return w + ' × ' + h + ' (' + mp.toFixed(1).replace('.', ',') + ' Megapixel)';
-  }
-  function kb(bytes) {
-    return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(bytes / 1024) + ' KB';
-  }
-  function note(text) { $('cam-note').textContent = text || ''; }
-  function camTag() {
-    var out = track && track.label ? ' · ' + track.label : '';
-    if (!$('zoombox').hidden) out += ' · Zoom ' + $('zoom-now').textContent;
-    return out;
-  }
+  var CHECK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
+  function svg(inner) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + inner + '</svg>'; }
+  function $(id) { return document.getElementById(id); }
+  function fotoWort(n) { return n === 1 ? '1 Foto' : n + ' Fotos'; }
+  function zahl(v) { return v.toFixed(1).replace('.', ','); }
+  var lastTs = 0;
+  function stamp() { lastTs = Math.max(Date.now(), lastTs + 1); return lastTs; }   // eindeutige Reihenfolge
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
-  function showLive() {
-    if (!track) return;
-    var s = track.getSettings ? track.getSettings() : {};
-    var w = video.videoWidth || s.width, h = video.videoHeight || s.height;
-    $('live').textContent = w && h ? fmt(w, h) : 'unbekannt';
-    var c = track.getCapabilities ? track.getCapabilities() : null;
-    if (c && c.width && c.height && c.width.max && c.height.max) {
-      $('caps').textContent = fmt(c.width.max, c.height.max);
-    } else {
-      $('caps').textContent = 'gibt der Browser nicht an';
-    }
-  }
-
-  function addResult(weg, blob, w, h) {
-    count += 1;
-    lastBlob = blob;
-    all.push(blob);
-    $('last').textContent = w + ' × ' + h;
-    var li = document.createElement('li');
-    li.className = 'res';
-    var img = document.createElement('img');
-    img.alt = '';
-    img.src = URL.createObjectURL(blob);
-    var div = document.createElement('div');
-    var a = document.createElement('div');
-    a.className = 'weg';
-    a.textContent = count + '. ' + weg;
-    var b = document.createElement('div');
-    b.textContent = fmt(w, h) + ' · ' + kb(blob.size);
-    div.appendChild(a); div.appendChild(b);
-    li.appendChild(img); li.appendChild(div);
-    $('list').insertBefore(li, $('list').firstChild);
-    $('save').disabled = false;
-  }
-
-  function sizeOf(blob) {
-    return new Promise(function (resolve, reject) {
-      var url = URL.createObjectURL(blob);
-      var img = new Image();
-      img.onload = function () { URL.revokeObjectURL(url); resolve({ w: img.naturalWidth, h: img.naturalHeight }); };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Bild lässt sich nicht lesen')); };
-      img.src = url;
+  // ---------- Ablage (IndexedDB) ----------
+  var dbP = null;
+  function db() {
+    if (!dbP) dbP = new Promise(function (ok, err) {
+      var r = indexedDB.open('kamera-entwurf', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('fotos', { keyPath: 'id' }); };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = function () { err(r.error); };
     });
+    return dbP;
   }
-
-  function num(v) { return (Math.round(v * 10) / 10).toFixed(1).replace('.', ','); }
-
-  function stopStream() {
-    if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); });
-    stream = null; track = null;
-  }
-
-  function openCamera(deviceId) {
-    note('');
-    stopStream();
-    var want = { width: { ideal: 4032 }, height: { ideal: 3024 } };
-    if (deviceId) want.deviceId = { exact: deviceId }; else want.facingMode = { ideal: 'environment' };
-    return navigator.mediaDevices.getUserMedia({ audio: false, video: want }).then(function (s) {
-      stream = s;
-      track = s.getVideoTracks()[0];
-      video.srcObject = s;
-      return video.play();
-    }).then(function () {
-      $('frame').disabled = false;
-      $('max').disabled = false;
-      $('start').textContent = 'Kamera läuft';
-      $('start').disabled = true;
-      if ('ImageCapture' in window) {
-        $('still').disabled = false;
-        $('still-info').textContent = 'kann dieser Browser';
-      } else {
-        $('still-info').textContent = 'kann dieser Browser nicht';
-      }
-      $('cam-name').textContent = track.label || 'ohne Namen';
-      setupZoom();
-      setTimeout(showLive, 400);
-      return listCameras();
-    }).catch(function (err) {
-      note('Kamera nicht bekommen: ' + (err && err.name ? err.name : err));
-    });
-  }
-
-  function listCameras() {
-    if (!navigator.mediaDevices.enumerateDevices) return;
-    return navigator.mediaDevices.enumerateDevices().then(function (devs) {
-      var cams = devs.filter(function (d) { return d.kind === 'videoinput'; });
-      var box = $('cams');
-      box.textContent = '';
-      var current = track && track.getSettings ? track.getSettings().deviceId : '';
-      if (cams.length < 2) {
-        var p = document.createElement('p');
-        p.className = 'muted';
-        p.textContent = 'Der Browser nennt nur eine Kamera.';
-        box.appendChild(p);
-        return;
-      }
-      cams.forEach(function (d, i) {
-        var b = document.createElement('button');
-        var on = d.deviceId === current;
-        b.className = 'second';
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        b.textContent = (on ? '✓ ' : '') + (d.label || 'Kamera ' + (i + 1));
-        b.addEventListener('click', function () { openCamera(d.deviceId); });
-        box.appendChild(b);
+  function tx(mode, fn) {
+    return db().then(function (d) {
+      return new Promise(function (ok, err) {
+        var t = d.transaction('fotos', mode), out;
+        out = fn(t.objectStore('fotos'));
+        t.oncomplete = function () { ok(out && out.result); };
+        t.onerror = t.onabort = function () { err(t.error); };
       });
     });
   }
-
-  function setupZoom() {
-    var c = track && track.getCapabilities ? track.getCapabilities() : {};
-    var z = c && c.zoom;
-    if (z && typeof z.max === 'number' && z.max > z.min) {
-      var s = track.getSettings ? track.getSettings() : {};
-      var r = $('zoom');
-      r.min = z.min; r.max = z.max; r.step = z.step || 0.1;
-      r.value = typeof s.zoom === 'number' ? s.zoom : z.min;
-      $('zoom-info').textContent = 'von ' + num(z.min) + ' bis ' + num(z.max);
-      $('zoom-now').textContent = num(Number(r.value));
-      $('zoombox').hidden = false;
-    } else {
-      $('zoombox').hidden = true;
-      $('zoom-info').textContent = 'gibt der Browser nicht her';
-    }
-    var hasTorch = !!(c && c.torch);
-    $('torch-info').textContent = hasTorch ? 'kann diese Kamera' : 'kann diese Kamera nicht';
-    $('torch').hidden = !hasTorch;
-    $('torch').setAttribute('aria-pressed', 'false');
-    $('torch').textContent = 'Licht einschalten';
+  function save(p) {
+    return tx('readwrite', function (s) { s.put({ id: p.id, cat: p.cat, ts: p.ts, src: p.src, blob: p.blob, thumb: p.thumb }); });
   }
+  function drop(id) { return tx('readwrite', function (s) { s.delete(id); }); }
 
-  function setZoom(v) {
-    if (!track) return;
-    v = Number(v);
-    track.applyConstraints({ advanced: [{ zoom: v }] }).then(function () {
-      $('zoom').value = v;
-      $('zoom-now').textContent = num(v);
-    }).catch(function (err) {
-      note('Zoom abgelehnt: ' + (err && err.name ? err.name : err));
+  // ---------- Zustand ----------
+  var photos = [];        // { id, cat, ts, src, blob, thumb, url, ready, job }
+  var shared = false;     // Auftrag schon über „In Fotos sichern“ weitergegeben
+
+  function count(cat) { var n = 0; photos.forEach(function (p) { if (p.cat === cat) n++; }); return n; }
+  function fehlend() { return PFLICHT.filter(function (k) { return !count(k.key); }); }
+  function ohneListe() { return photos.filter(function (p) { return p.cat === 'ohne'; }); }
+
+  // ---------- Kamera-Ansicht zeichnen ----------
+  function buildShutters() {
+    var box = $('shutters');
+    REIHE.forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'sh' + (k.key === 'ohne' ? ' is-ohne' : ''); b.dataset.cat = k.key;
+      b.innerHTML = '<span class="sh-ring">' + (k.key === 'ohne' ? '' : svg(k.icon)) + '</span>' +
+        '<span class="sh-name">' + k.kurz + '</span><span class="sh-sub"></span>';
+      b.addEventListener('click', function () { shoot(k.key); });
+      box.appendChild(b);
     });
   }
 
-  $('zoom').addEventListener('input', function () { setZoom(this.value); });
-  $('zoom-min').addEventListener('click', function () { setZoom($('zoom').min); });
-  $('zoom-max').addEventListener('click', function () { setZoom($('zoom').max); });
+  function render() {
+    var f = fehlend().length;
+    $('status').classList.toggle('is-done', f === 0);
+    $('status-mark').innerHTML = f === 0 ? svg(CHECK) : String(f);
+    $('status-title').textContent = f === 0 ? 'Alle Pflicht-Fotos da' : (f === 1 ? '1 Pflicht-Foto fehlt' : f + ' Pflicht-Fotos fehlen');
+    $('status-count').textContent = photos.length ? fotoWort(photos.length) : 'Noch keine Fotos';
+    $('status').setAttribute('aria-label', $('status-title').textContent + ', ' + $('status-count').textContent + '. Übersicht öffnen');
+
+    Array.prototype.forEach.call(document.querySelectorAll('.sh'), function (b) {
+      var k = BY[b.dataset.cat], n = count(k.key), missing = k.pflicht && !n;
+      b.classList.toggle('is-missing', !!missing);
+      b.classList.toggle('has', n > 0);
+      b.querySelector('.sh-sub').innerHTML = missing ? 'fehlt' : (n ? svg(CHECK) + n : '');
+      b.setAttribute('aria-label', k.kurz + ' fotografieren. ' + (k.pflicht ? 'Pflicht, ' : '') + (missing ? 'fehlt' : fotoWort(n)));
+    });
+
+    var last = null;
+    for (var i = photos.length - 1; i >= 0; i--) if (photos[i].thumbUrl) { last = photos[i]; break; }
+    var t = $('thumb');
+    t.innerHTML = last ? '<img alt="" src="' + last.thumbUrl + '"><span class="n">' + photos.length + '</span>'
+      : svg('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-9 8"/>');
+    t.setAttribute('aria-label', photos.length ? 'Fotos ansehen, ' + fotoWort(photos.length) : 'Fotos ansehen, noch keine');
+  }
+
+  function announce(text) { $('live').textContent = ''; setTimeout(function () { $('live').textContent = text; }, 30); }
+
+  function shotTag(text) {
+    var el = $('shot-tag');
+    el.innerHTML = svg(CHECK) + '<span>' + text + '</span>';
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+
+  var toastTimer = null;
+  function toast(text, undo, top) {
+    var el = $('toast');
+    $('toast-text').textContent = text;
+    var b = $('toast-btn');
+    b.hidden = !undo; b.onclick = function () { el.hidden = true; if (undo) undo(); };
+    el.classList.toggle('toast-top', !!top);
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, undo ? 6000 : 2200);
+  }
+
+  // ---------- Kamera ----------
+  var video = $('video'), stream = null, track = null, gen = 0;
+  var lenses = {}, lensOrder = [], activeLens = null, deviceId = null;
+  var zoomCaps = null, zoom = 1, torchOn = false;
+
+  function stopCamera() {
+    if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+    stream = null; track = null;
+  }
+
+  function camMsg(text, retry) {
+    $('cam-msg').hidden = !text;
+    $('cam-msg-text').textContent = text || '';
+    $('cam-retry').hidden = !retry;
+  }
+
+  function startCamera(id) {
+    var my = ++gen;
+    stopCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camMsg('Diese Seite bekommt hier keine Kamera. In Safari öffnen.', false); return Promise.resolve();
+    }
+    var v = { width: { ideal: 4032 }, height: { ideal: 3024 } };
+    if (id) v.deviceId = { exact: id }; else v.facingMode = { ideal: 'environment' };
+    return navigator.mediaDevices.getUserMedia({ video: v, audio: false }).then(function (s) {
+      if (my !== gen) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = s; track = s.getVideoTracks()[0];
+      deviceId = (track.getSettings && track.getSettings().deviceId) || id || null;
+      track.onended = function () { if (!document.hidden && my === gen) startCamera(deviceId); };
+      video.srcObject = s;
+      var pl = video.play(); if (pl && pl.catch) pl.catch(function () {});
+      camMsg('');
+      readCaps();
+      return findLenses().then(function () {
+        // Start mit „1“: läuft gerade eine andere Rückkamera, auf die normale wechseln
+        if (!id && lenses.w && deviceId !== lenses.w && my === gen) return switchLens('w');
+        renderLenses();
+      });
+    }).catch(function (e) {
+      if (my !== gen) return;
+      var denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+      camMsg(denied ? 'Kamera nicht erlaubt. In Safari unter „aA“ › Website-Einstellungen › Kamera auf „Erlauben“ stellen.'
+        : 'Kamera ließ sich nicht starten.', true);
+    });
+  }
+
+  function findLenses() {
+    if (lensOrder.length || !navigator.mediaDevices.enumerateDevices) return Promise.resolve();
+    return navigator.mediaDevices.enumerateDevices().then(function (list) {
+      var cams = list.filter(function (d) { return d.kind === 'videoinput'; });
+      if (cams.length < 2) return;
+      cams.forEach(function (d) {
+        var n = (d.label || '').trim().toLowerCase();
+        if (!n || /front/.test(n)) return;
+        if (/dual|triple/.test(n)) return;
+        if (/ultra/.test(n)) lenses.u = lenses.u || d.deviceId;
+        else if (/tele/.test(n)) lenses.t = lenses.t || d.deviceId;
+        else if (n === 'rückkamera' || n === 'back camera') lenses.w = lenses.w || d.deviceId;
+      });
+      lensOrder = ['u', 'w', 't'].filter(function (k) { return lenses[k]; });
+      if (lensOrder.length < 2) { lensOrder = []; lenses = {}; }
+    }).catch(function () {});
+  }
+
+  var LENS_LABEL = { u: '0,5', w: '1', t: 'Tele' };
+  var LENS_NAME = { u: 'Ultra-Weitwinkel', w: 'Weitwinkel', t: 'Tele' };
+  function renderLenses() {
+    var box = $('lenses');
+    if (lensOrder.length < 2) { box.hidden = true; return; }
+    activeLens = null;
+    lensOrder.forEach(function (k) { if (lenses[k] === deviceId) activeLens = k; });
+    box.innerHTML = '';
+    lensOrder.forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'lens'; b.dataset.lens = k;
+      b.setAttribute('aria-pressed', String(k === activeLens));
+      b.setAttribute('aria-label', 'Objektiv ' + LENS_NAME[k]);
+      b.innerHTML = '<span>' + LENS_LABEL[k] + (k === activeLens && k !== 't' ? '×' : '') + '</span>';
+      b.addEventListener('click', function () { if (k !== activeLens) switchLens(k); });
+      box.appendChild(b);
+    });
+    box.hidden = false;
+  }
+
+  function switchLens(k) {
+    activeLens = k;
+    return startCamera(lenses[k]).then(renderLenses);
+  }
+
+  function readCaps() {
+    var caps = {};
+    try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+    zoomCaps = caps.zoom && caps.zoom.max > caps.zoom.min ? caps.zoom : null;
+    var st = track.getSettings ? track.getSettings() : {};
+    zoom = zoomCaps ? (st.zoom || zoomCaps.min) : 1;
+    showZoom();
+    torchOn = false;
+    $('torch').hidden = !caps.torch;
+    $('torch').setAttribute('aria-pressed', 'false');
+  }
+
+  // Zoom mit zwei Fingern
+  var pinch = null, zoomBusy = false, zoomWant = null;
+  function dist(t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
+  function setZoom(z) {
+    if (!zoomCaps) return;
+    z = Math.min(zoomCaps.max, Math.max(zoomCaps.min, z));
+    zoom = z; showZoom(); zoomWant = z; pushZoom();
+  }
+  function pushZoom() {
+    if (zoomBusy || zoomWant == null || !track) return;
+    var z = zoomWant; zoomWant = null; zoomBusy = true;
+    track.applyConstraints({ advanced: [{ zoom: z }] }).catch(function () {}).then(function () { zoomBusy = false; pushZoom(); });
+  }
+  function showZoom() {
+    var on = zoomCaps && zoom > zoomCaps.min + 0.04;
+    $('zoom-tag').hidden = !on;
+    if (on) $('zoom-tag').textContent = zahl(zoom) + '×';
+  }
+  var stage = $('stage');
+  stage.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) { e.preventDefault(); if (zoomCaps) pinch = { d: dist(e.touches), z: zoom }; }
+  }, { passive: false });
+  stage.addEventListener('touchmove', function (e) {
+    if (e.touches.length >= 2) e.preventDefault();
+    if (pinch && e.touches.length === 2) setZoom(pinch.z * dist(e.touches) / pinch.d);
+  }, { passive: false });
+  stage.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
+  $('zoom-tag').addEventListener('click', function () { if (zoomCaps) setZoom(zoomCaps.min); });
+  // Safari: Seite selbst nie zoomen
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
   $('torch').addEventListener('click', function () {
     if (!track) return;
-    var on = this.getAttribute('aria-pressed') !== 'true';
-    var btn = this;
-    track.applyConstraints({ advanced: [{ torch: on }] }).then(function () {
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.textContent = on ? 'Licht ausschalten' : 'Licht einschalten';
-    }).catch(function (err) {
-      note('Licht abgelehnt: ' + (err && err.name ? err.name : err));
+    torchOn = !torchOn;
+    $('torch').setAttribute('aria-pressed', String(torchOn));
+    track.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(function () {
+      torchOn = false; $('torch').setAttribute('aria-pressed', 'false');
     });
   });
+  $('cam-retry').addEventListener('click', function () { startCamera(deviceId); });
 
-  $('start').addEventListener('click', function () {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      note('Dieser Browser gibt der Seite keine Kamera (braucht eine https-Adresse).');
-      return;
+  // Kommt die Seite zurück (entsperrt, Tab gewechselt), startet die Kamera neu
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { gen++; stopCamera(); }
+    else startCamera(deviceId);
+  });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && !track) startCamera(deviceId); });
+
+  // ---------- Aufnahme ----------
+  var big = document.createElement('canvas');
+  var queue = Promise.resolve();   // eine Umwandlung nach der anderen, Antippen wartet nie darauf
+  function enqueue(fn) { var r = queue.then(fn); queue = r.catch(function () {}); return r; }
+
+  function toBlob(c, q) {
+    return new Promise(function (ok, err) { c.toBlob(function (b) { b ? ok(b) : err(new Error('leer')); }, 'image/jpeg', q); });
+  }
+  function thumbFrom(src, w, h) {
+    var s = 240 / Math.max(w, h), c = document.createElement('canvas');
+    c.width = Math.round(w * s); c.height = Math.round(h * s);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    return toBlob(c, 0.72);
+  }
+  function frameNow() {
+    // Bild des Augenblicks sofort greifen; umwandeln später in der Warteschlange
+    if (window.createImageBitmap) {
+      return createImageBitmap(video).catch(function () { return copyFrame(); });
     }
-    openCamera(null);
-  });
-
-  video.addEventListener('resize', showLive);
-
-  $('max').addEventListener('click', function () {
-    if (!track) return;
-    var c = track.getCapabilities ? track.getCapabilities() : null;
-    var want = c && c.width && c.width.max
-      ? { width: { ideal: c.width.max }, height: { ideal: c.height.max } }
-      : { width: { ideal: 9999 }, height: { ideal: 9999 } };
-    note('');
-    track.applyConstraints(want).then(function () {
-      setTimeout(showLive, 600);
-    }).catch(function (err) {
-      note('Höhere Auflösung abgelehnt: ' + (err && err.name ? err.name : err));
+    return Promise.resolve(copyFrame());
+  }
+  function copyFrame() {
+    var c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    return c;
+  }
+  function encodeFrame(src) {
+    var w = src.width, h = src.height;
+    big.width = w; big.height = h;
+    big.getContext('2d').drawImage(src, 0, 0);
+    return toBlob(big, 0.9).then(function (blob) {
+      return thumbFrom(src, w, h).then(function (thumb) {
+        if (src.close) src.close();
+        big.width = big.height = 1;
+        return { blob: blob, thumb: thumb };
+      });
     });
-  });
-
-  $('frame').addEventListener('click', function () {
-    var w = video.videoWidth, h = video.videoHeight;
-    if (!w || !h) { note('Das Live-Bild ist noch nicht da.'); return; }
-    var canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    canvas.getContext('2d').drawImage(video, 0, 0, w, h);
-    canvas.toBlob(function (blob) {
-      if (!blob) { note('Foto ließ sich nicht erzeugen.'); return; }
-      addResult('Kamera in der Seite, Live-Bild' + camTag(), blob, w, h);
-    }, 'image/jpeg', 0.9);
-  });
-
-  $('still').addEventListener('click', function () {
-    if (!track || !('ImageCapture' in window)) return;
-    note('');
-    var blob;
-    new ImageCapture(track).takePhoto().then(function (b) {
-      blob = b;
-      return sizeOf(b);
-    }).then(function (s) {
-      addResult('Kamera in der Seite, Standbild' + camTag(), blob, s.w, s.h);
-    }).catch(function (err) {
-      note('Standbild ging nicht: ' + (err && err.name ? err.name : err));
+  }
+  function encodeBlob(blob) {
+    return createImageBitmap(blob).then(function (bmp) {
+      return thumbFrom(bmp, bmp.width, bmp.height).then(function (thumb) { bmp.close && bmp.close(); return { blob: blob, thumb: thumb }; });
     });
-  });
+  }
 
-  $('native').addEventListener('change', function (ev) {
-    var file = ev.target.files && ev.target.files[0];
-    ev.target.value = '';
-    if (!file) return;
-    sizeOf(file).then(function (s) {
-      addResult('iPhone-Kamera', file, s.w, s.h);
+  function shoot(cat) {
+    if (!track || video.readyState < 2 || !video.videoWidth) { toast('Kamera ist noch nicht bereit', null, true); return; }
+    var p = { id: uid(), cat: cat, ts: stamp(), src: 'kamera', ready: false };
+    photos.push(p);
+    var fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    var n = count(cat), k = BY[cat];
+    shotTag(k.kurz + (n > 1 ? ' · ' + n : ''));
+    announce(k.kurz + ' aufgenommen, ' + fotoWort(n));
+    render();
+
+    var grab;
+    if (cat === 'FotoLageplan' && window.ImageCapture) {
+      // Lageplan: volle Auflösung über takePhoto, sonst Videobild
+      var t = track;
+      grab = new ImageCapture(t).takePhoto().then(function (b) { return enqueue(function () { return encodeBlob(b); }); },
+        function () { return frameNow().then(function (f) { return enqueue(function () { return encodeFrame(f); }); }); });
+    } else {
+      grab = frameNow().then(function (f) { return enqueue(function () { return encodeFrame(f); }); });
+    }
+    p.job = grab.then(function (r) {
+      if (photos.indexOf(p) < 0) return;           // schon gelöscht
+      p.blob = r.blob; p.thumb = r.thumb; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true;
+      render(); bump();
+      if (!$('review').hidden) renderReview();
+      return save(p);
     }).catch(function () {
-      count += 1;
-      lastBlob = file;
-      all.push(file);
-      $('last').textContent = 'Größe unbekannt';
-      $('save').disabled = false;
-      var li = document.createElement('li');
-      li.textContent = count + '. iPhone-Kamera: ' + (file.type || 'unbekanntes Format') + ', ' + kb(file.size) + ' – lässt sich hier nicht anzeigen';
-      $('list').insertBefore(li, $('list').firstChild);
+      var i = photos.indexOf(p); if (i >= 0) photos.splice(i, 1);
+      render(); toast('Foto ging nicht, noch einmal', null, true);
+    });
+  }
+  function bump() { var t = $('thumb'); t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump'); }
+
+  // ---------- Aus der Galerie ----------
+  $('gallery').addEventListener('click', function () { $('file').click(); });
+  $('file').addEventListener('change', function () {
+    var files = Array.prototype.slice.call(this.files || []);
+    this.value = '';
+    if (!files.length) return;
+    var jobs = files.map(function (f, i) {
+      var p = { id: uid(), cat: 'ohne', ts: stamp(), src: 'galerie', ready: false };
+      photos.push(p);
+      return enqueue(function () { return encodeBlob(f); }).then(function (r) {
+        p.blob = r.blob; p.thumb = r.thumb; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true; render();
+        return save(p);
+      }).catch(function () { var j = photos.indexOf(p); if (j >= 0) photos.splice(j, 1); render(); });
+    });
+    render();
+    Promise.all(jobs).then(function () {
+      toast(files.length === 1 ? '1 Foto ohne Zuordnung dazu' : files.length + ' Fotos ohne Zuordnung dazu', null, true);
     });
   });
 
-  $('save').addEventListener('click', function () {
-    var out = $('save-note');
-    if (!all.length) return;
-    var files = all.map(function (b, i) {
-      var heic = /hei[cf]/i.test(b.type || '');
-      return new File([b], 'messung-' + (i + 1) + (heic ? '.heic' : '.jpg'), { type: b.type || 'image/jpeg' });
+  // ---------- Durchsicht ----------
+  var cur = 0, bigUrl = null;
+  function openReview(i) {
+    cur = Math.max(0, Math.min(photos.length - 1, i));
+    $('review').hidden = false;
+    renderReview();
+  }
+  function closeReview() {
+    $('review').hidden = true;
+    if (bigUrl) { URL.revokeObjectURL(bigUrl); bigUrl = null; }
+    $('rv-pic').removeAttribute('src');
+  }
+  function buildChips() {
+    var box = $('chips');
+    KATS.concat([OHNE]).forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip' + (k.key === 'ohne' ? ' c-ohne' : ''); b.dataset.cat = k.key;
+      b.innerHTML = svg(k.icon) + '<span class="lbl">' + k.kurz + '</span>';
+      b.setAttribute('aria-label', k.name);
+      b.addEventListener('click', function () { assign(k.key); });
+      box.appendChild(b);
     });
-    if (!navigator.canShare || !navigator.canShare({ files: files })) {
-      out.textContent = 'Dieser Browser kann von einer Seite aus keine Fotos weitergeben.';
-      return;
+  }
+  function renderReview() {
+    var p = photos[cur], has = !!p;
+    $('rv-title').textContent = has ? 'Foto ' + (cur + 1) + ' von ' + photos.length : 'Fotos';
+    $('rv-empty').hidden = has;
+    $('rv-del').disabled = !has;
+    $('rv-prev').disabled = !has || cur === 0;
+    $('rv-next').disabled = !has || cur >= photos.length - 1;
+    if (bigUrl) { URL.revokeObjectURL(bigUrl); bigUrl = null; }
+    var pic = $('rv-pic');
+    if (has && p.blob) { bigUrl = URL.createObjectURL(p.blob); pic.src = bigUrl; pic.hidden = false; pic.alt = BY[p.cat].name; }
+    else if (has && p.thumbUrl) { pic.src = p.thumbUrl; pic.hidden = false; }
+    else { pic.removeAttribute('src'); pic.hidden = true; }
+
+    var info = $('rv-info'), rest = ohneListe().length;
+    if (!has) info.innerHTML = '<span>Noch keine Fotos im Auftrag.</span>';
+    else if (p.cat === 'ohne') info.innerHTML = '<span class="tag-ohne"><i></i>Ohne Zuordnung</span><span>· Kategorie antippen</span>';
+    else info.innerHTML = '<b>' + BY[p.cat].name + '</b>';
+    if (has && rest && p.cat !== 'ohne') {
+      var nb = document.createElement('button');
+      nb.type = 'button'; nb.className = 'hbtn next-ohne'; nb.textContent = rest + ' ohne Zuordnung ›';
+      nb.addEventListener('click', function () { goNextOhne(); });
+      info.appendChild(nb);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (b) {
+      var on = has && b.dataset.cat === p.cat;
+      b.setAttribute('aria-pressed', String(on));
+      b.disabled = !has;
+      var k = BY[b.dataset.cat];
+      b.innerHTML = (on ? svg(CHECK) : svg(k.icon)) + '<span class="lbl">' + k.kurz + '</span>';
+    });
+  }
+  function goNextOhne() {
+    for (var s = 1; s <= photos.length; s++) {
+      var j = (cur + s) % photos.length;
+      if (photos[j].cat === 'ohne') { cur = j; renderReview(); return true; }
+    }
+    return false;
+  }
+  function assign(cat) {
+    var p = photos[cur]; if (!p || p.cat === cat) return;
+    var war = p.cat;
+    p.cat = cat;
+    if (p.ready) save(p);
+    render();
+    announce(BY[cat].kurz + ' zugeordnet');
+    if (war === 'ohne' && cat !== 'ohne') {
+      if (!goNextOhne()) { renderReview(); toast('Alle Fotos zugeordnet'); }
+    } else renderReview();
+  }
+  function del() {
+    var p = photos[cur]; if (!p) return;
+    var at = cur;
+    photos.splice(at, 1);
+    drop(p.id).catch(function () {});
+    if (cur >= photos.length) cur = photos.length - 1;
+    if (cur < 0) cur = 0;
+    render(); renderReview();
+    toast('Foto gelöscht', function () {
+      photos.splice(Math.min(at, photos.length), 0, p);
+      if (p.ready) save(p);
+      cur = Math.min(at, photos.length - 1);
+      render(); if (!$('review').hidden) renderReview();
+    });
+  }
+  $('thumb').addEventListener('click', function () { openReview(photos.length - 1); });
+  $('rv-close').addEventListener('click', closeReview);
+  $('rv-prev').addEventListener('click', function () { if (cur > 0) { cur--; renderReview(); } });
+  $('rv-next').addEventListener('click', function () { if (cur < photos.length - 1) { cur++; renderReview(); } });
+  $('rv-del').addEventListener('click', del);
+  (function () {   // Wischen zum Blättern
+    var x0 = null, y0 = null;
+    $('rv-img').addEventListener('touchstart', function (e) { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+    $('rv-img').addEventListener('touchend', function (e) {
+      if (x0 == null) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+      if (dx < 0 && cur < photos.length - 1) cur++; else if (dx > 0 && cur > 0) cur--; else return;
+      renderReview();
+    });
+  })();
+
+  // ---------- Auftrag fertig ----------
+  var files = null;
+  function dateiName(p, i) {
+    var k = BY[p.cat].kurz.replace(/\s+/g, '-');
+    var t = (p.blob && p.blob.type) || 'image/jpeg';
+    var ext = /png/.test(t) ? '.png' : /heic|heif/.test(t) ? '.heic' : '.jpg';
+    return String(i + 1).padStart(2, '0') + '_' + k + ext;
+  }
+  function openDone() {
+    $('done').hidden = false;
+    $('ask').hidden = true;
+    files = null;
+    renderDone();
+    // Dateien gleich bereitlegen: Safari will navigator.share direkt im Klick
+    var list = photos.slice();
+    Promise.all(list.map(function (p) { return p.job || Promise.resolve(); })).then(function () {
+      if ($('done').hidden) return;
+      files = photos.filter(function (p) { return p.blob; }).map(function (p, i) {
+        return new File([p.blob], dateiName(p, i), { type: p.blob.type || 'image/jpeg', lastModified: p.ts });
+      });
+      renderDone();
+    });
+  }
+  function renderDone() {
+    var f = fehlend().length, sum = $('done-sum');
+    sum.className = 'sum' + (f === 0 ? ' is-done' : '');
+    sum.innerHTML = '<span class="status-mark">' + (f === 0 ? svg(CHECK) : f) + '</span><span>' +
+      (f === 0 ? 'Alle Pflicht-Fotos da' : (f === 1 ? '1 Pflicht-Foto fehlt' : f + ' Pflicht-Fotos fehlen')) +
+      '<small>' + (photos.length ? fotoWort(photos.length) + ' im Auftrag' : 'Noch keine Fotos im Auftrag') + '</small></span>';
+    var rows = '';
+    PFLICHT.forEach(function (k) {
+      var n = count(k.key);
+      rows += '<li><span class="ico">' + svg(k.icon) + '</span><span class="nm">' + k.name + '</span>' +
+        (n ? '<span class="st ok">' + svg(CHECK) + n + '</span>' : '<span class="st todo"><i></i>fehlt</span>') + '</li>';
+    });
+    $('done-rows').innerHTML = rows;
+    var weitere = KATS.filter(function (k) { return !k.pflicht && count(k.key); })
+      .map(function (k) { return k.kurz + ' ' + count(k.key); });
+    var o = ohneListe().length, hint = [];
+    if (weitere.length) hint.push('Weitere: ' + weitere.join(', ') + '.');
+    if (o) hint.push(o === 1 ? '1 Foto ohne Zuordnung.' : o + ' Fotos ohne Zuordnung.');
+    if (f) hint.push('Fehlendes ist nur ein Hinweis.');
+    $('done-hint').textContent = hint.join(' ');
+    $('done-hint').hidden = !hint.length;
+
+    var s = $('save');
+    s.classList.toggle('is-saved', shared);
+    if (!photos.length) { s.disabled = true; s.innerHTML = svg('<path d="M12 4v11"/><path d="m8 8 4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>') + 'In Fotos sichern'; }
+    else if (!files) { s.disabled = true; s.innerHTML = 'Fotos werden vorbereitet'; }
+    else if (shared) { s.disabled = false; s.innerHTML = svg(CHECK) + 'Gesichert · noch einmal'; }
+    else { s.disabled = false; s.innerHTML = svg('<path d="M12 4v11"/><path d="m8 8 4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>') + 'In Fotos sichern'; }
+    $('close-job').disabled = !photos.length;
+  }
+  $('save').addEventListener('click', function () {
+    if (!files || !files.length) return;
+    // Kein await davor: Safari verlangt den Aufruf direkt im Klick
+    if (!navigator.share || (navigator.canShare && !navigator.canShare({ files: files }))) {
+      toast('Teilen von Fotos geht in diesem Browser nicht'); return;
     }
     navigator.share({ files: files }).then(function () {
-      out.textContent = files.length + (files.length === 1 ? ' Foto' : ' Fotos') + ' weitergegeben. Stand dort „Bilder sichern“?';
-    }).catch(function (err) {
-      out.textContent = err && err.name === 'AbortError' ? 'Abgebrochen.' : 'Weitergeben ging nicht: ' + (err && err.name ? err.name : err);
+      shared = true; renderDone(); announce('Weitergegeben');
+    }).catch(function (e) {
+      if (e && e.name !== 'AbortError') toast('Sichern ging nicht');
     });
   });
+  function finishJob() {
+    photos.forEach(function (p) { if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl); });
+    photos = []; shared = false; files = null;
+    tx('readwrite', function (s) { s.clear(); }).catch(function () {});
+    $('done').hidden = true;
+    render();
+    toast('Auftrag abgeschlossen, bereit für den nächsten', null, true);
+  }
+  $('close-job').addEventListener('click', function () {
+    if (shared) finishJob(); else { $('ask').hidden = false; $('ask-yes').focus(); }
+  });
+  $('ask-no').addEventListener('click', function () { $('ask').hidden = true; });
+  $('ask-yes').addEventListener('click', finishJob);
+  function closeDone() { $('done').hidden = true; files = null; }
+  $('finish').addEventListener('click', openDone);
+  $('status').addEventListener('click', openDone);
+  $('done-close').addEventListener('click', closeDone);
+  $('done-back').addEventListener('click', closeDone);
+  $('done-backdrop').addEventListener('click', closeDone);
+
+  // ---------- Start ----------
+  buildShutters();
+  buildChips();
+  render();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  tx('readonly', function (s) { return s.getAll(); }).then(function (all) {
+    (all || []).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
+      photos.push({ id: r.id, cat: BY[r.cat] ? r.cat : 'ohne', ts: r.ts, src: r.src, blob: r.blob, thumb: r.thumb,
+        thumbUrl: r.thumb ? URL.createObjectURL(r.thumb) : null, ready: true });
+    });
+    photos.sort(function (a, b) { return a.ts - b.ts; });
+    photos.forEach(function (p) { lastTs = Math.max(lastTs, p.ts); });
+    render();
+    if (photos.length) toast('Offener Auftrag mit ' + fotoWort(photos.length) + ' geladen', null, true);
+  }).catch(function () { toast('Ablage nicht verfügbar, Fotos überstehen kein Neuladen', null, true); });
+  camMsg('Kamera startet', false);
+  startCamera(null);
 })();
 </script>
 </body>
