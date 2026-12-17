@@ -18,7 +18,8 @@
   Zum Vergleichen gibt es drei Zusätze zum Band (umschalten im Blatt „Fertig“): „Neigung“ (die Haltung des
   Handys schlägt die Kategorie vor), „Gleicher Blick“ (bei „Nachher“ liegt das Vorher-Foto durchscheinend über
   dem Kamerabild) und „Sprechen“ (Auslöser halten, Kategorie sagen, loslassen).
-  Ein Foto kann mehreren Kategorien gehören. Datum und Ort kommen beim Sichern ins Foto.
+  Ein Foto kann mehreren Kategorien gehören; Vorher und Beweisstück sind im Band ein Halt, dessen Fotos
+  beide bekommen (aussortieren in der Durchsicht). Datum und Ort kommen beim Sichern ins Foto.
   Nichts wird hochgeladen. Der offene Auftrag liegt nur in IndexedDB dieses Browsers,
   damit er lange Pausen (Handy gesperrt, Seite geschlossen) übersteht.
   Keine Abhängigkeiten, keine Netzwerk-Anfragen, keine Fremdschriften.
@@ -659,14 +660,18 @@ function sdbExifSchonDa(bytes) {
     'FotoLageplan', 'FotoSchadenstelleNachInstandsetzung'];
   var LISTE = FOLGE.map(function (k) { return BY[k]; })
     .concat(KATS.filter(function (k) { return FOLGE.indexOf(k.key) < 0; }), [OHNE]);
-  // Halt im Band zwischen Vorher und Beweisstück: ein Foto für beide Kategorien (Tims Wunsch vom 17.12.2026).
-  // Keine eigene Kategorie – das Foto bekommt einfach beide Schlüssel.
+  // Vorher und Beweisstück sind im Band ein einziger Halt: Jedes Foto dort bekommt beide Kategorien
+  // (Tims Entscheidung vom 17.12.2026 – „was man nicht möchte, sortiert man raus“, in der Durchsicht).
+  // Keine eigene Kategorie – das Foto trägt einfach beide Schlüssel.
   var BEIDE = { key: 'beide', name: 'Vorher und Beweisstück', kurz: 'Vorher + Beweis',
     teile: ['FotoSchadensstelleVorInstandsetzung', 'FotoBeweisstueck'],
     icon: '<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/>' };
   BY[BEIDE.key] = BEIDE;
-  var BAND = [];
-  LISTE.forEach(function (k) { BAND.push(k); if (k.key === BEIDE.teile[0]) BAND.push(BEIDE); });
+  // Welcher Halt im Band steht für eine Kategorie?
+  function bandKey(k) { return BEIDE.teile.indexOf(k) >= 0 ? BEIDE.key : k; }
+  var BAND = [], FOLGE_BAND = [];
+  LISTE.forEach(function (k) { var b = BY[bandKey(k.key)]; if (BAND.indexOf(b) < 0) BAND.push(b); });
+  FOLGE.forEach(function (k) { var b = bandKey(k); if (FOLGE_BAND.indexOf(b) < 0) FOLGE_BAND.push(b); });
   var LANG = { FotoSchadensstelleVorInstandsetzung: 'Vor Instandsetzung', FotoBeweisstueck: 'Beweisstück',
     FotoFirmierung: 'Firmierung', FotoBarcode: 'Barcode am Mast', FotoLageplan: 'Lageplan' };
   function lang(k) { return LANG[k.key] || k.name; }
@@ -711,11 +716,14 @@ function sdbExifSchonDa(bytes) {
   var shared = false;     // Auftrag schon über „In Fotos sichern“ weitergegeben
 
   function teile(cat) { return BY[cat] && BY[cat].teile ? BY[cat].teile : [cat]; }
+  // Am Halt „Vorher + Beweis“ zählt jedes Foto, das in einer der beiden liegt (auch nach dem Aussortieren)
   function count(cat) {
     var t = teile(cat), n = 0;
-    photos.forEach(function (p) { if (t.every(function (c) { return p.cats.indexOf(c) >= 0; })) n++; });
+    photos.forEach(function (p) { if (t.some(function (c) { return p.cats.indexOf(c) >= 0; })) n++; });
     return n;
   }
+  // Noch offen: Mighty braucht jede der Kategorien hinter dem Halt
+  function offen(cat) { return teile(cat).some(function (c) { return !count(c); }); }
   function ohneListe() { return photos.filter(function (p) { return p.cats[0] === 'ohne'; }); }
   function katNamen(p, ausfuehrlich) { return p.cats.map(function (c) { return ausfuehrlich ? lang(BY[c]) : BY[c].kurz; }).join(' + '); }
   function reduziert() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
@@ -754,11 +762,11 @@ function sdbExifSchonDa(bytes) {
     if (!spur) spur = d > 0.72 ? 'unten' : 'vorn';
     if (spur !== neig.spur) { neig.spur = spur; neig.manuell = false; vorschlag(); renderVariante(); }
   }
-  function spurListe() { return neig.spur === 'unten' ? STEIL : FOLGE.filter(function (k) { return STEIL.indexOf(k) < 0; }); }
+  function spurListe() { return neig.spur === 'unten' ? STEIL : FOLGE_BAND.filter(function (k) { return STEIL.indexOf(k) < 0; }); }
   function vorschlag() {
     if (variante !== 'neigung' || !neig.spur || neig.manuell) return;
     var l = spurListe(), k = null;
-    for (var i = 0; i < l.length; i++) if (!count(l[i])) { k = l[i]; break; }
+    for (var i = 0; i < l.length; i++) if (offen(l[i])) { k = l[i]; break; }
     if (!k) k = l.indexOf(jetzt) >= 0 ? jetzt : l[l.length - 1];
     if (k !== jetzt) { waehle(k, true); announce(BY[k].name); }
   }
@@ -834,8 +842,9 @@ function sdbExifSchonDa(bytes) {
       var tx = '';
       for (var i = 0; i < e.results.length; i++) tx += ' ' + e.results[i][0].transcript;
       h.text = tx;
-      var k = katAusWort(tx);
+      var k = katAusWort(tx); if (k) k = bandKey(k);
       if (!k) for (var j = 0; j < e.results.length && !k; j++) for (var a = 1; a < e.results[j].length && !k; a++) k = katAusWort(e.results[j][a].transcript);
+      if (k) k = bandKey(k);
       if (k && k !== h.cat) { h.cat = k; waehle(k); }
       renderVariante();
     };
@@ -922,7 +931,7 @@ function sdbExifSchonDa(bytes) {
 
   // ---------- Was ist jetzt dran? ----------
   var jetzt = FOLGE[0];       // die Kategorie, die im Band in der Mitte steht
-  function ersteOffene() { for (var i = 0; i < FOLGE.length; i++) if (!count(FOLGE[i])) return FOLGE[i]; return null; }
+  function ersteOffene() { for (var i = 0; i < FOLGE_BAND.length; i++) if (offen(FOLGE_BAND[i])) return FOLGE_BAND[i]; return null; }
 
   // ---------- Kamera-Ansicht zeichnen ----------
   function render() {
@@ -977,7 +986,7 @@ function sdbExifSchonDa(bytes) {
     var ziel = el.offsetLeft + el.offsetWidth / 2 - box.clientWidth / 2;
     if (weich && box.scrollTo && !reduziert()) box.scrollTo({ left: ziel, behavior: 'smooth' }); else box.scrollLeft = ziel;
   }
-  function waehle(key, auto) { if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; render(); centerBand(true); }
+  function waehle(key, auto) { key = bandKey(key); if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; render(); centerBand(true); }
   // Wischen über das Bild: eine Kategorie weiter oder zurück
   function schritt(d) {
     var i = 0; BAND.forEach(function (k, n) { if (k.key === jetzt) i = n; });
@@ -1785,7 +1794,7 @@ function sdbExifSchonDa(bytes) {
     photos.sort(function (a, b) { return a.ts - b.ts; });
     photos.forEach(function (p) { lastTs = Math.max(lastTs, p.ts); });
     // Nach einer Pause: weiter mit dem ersten Foto der Reihe, das noch fehlt
-    if (photos.length) jetzt = ersteOffene() || photos[photos.length - 1].cats[0];
+    if (photos.length) jetzt = ersteOffene() || bandKey(photos[photos.length - 1].cats[0]);
     render(); centerBand(false);
     if (photos.length) toast('Offener Auftrag mit ' + fotoWort(photos.length) + ' geladen', null, true);
   }).catch(function () { toast('Ablage nicht verfügbar, Fotos überstehen kein Neuladen', null, true); });
