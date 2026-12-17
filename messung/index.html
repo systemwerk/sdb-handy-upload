@@ -11,18 +11,23 @@
 <!-- Leeres Symbol: Der Browser soll nicht einmal nach /favicon.ico fragen. -->
 <link rel="icon" href="data:,">
 <!--
-  Entwurf zum Ausprobieren am iPhone (fünfte Fassung, 17.12.2026).
+  Entwurf zum Ausprobieren am iPhone (sechste Fassung, 17.12.2026).
   Alle Kategorien stehen als Band über einem Auslöser, in der Reihenfolge der Arbeit. Wischen wechselt die
   Kategorie, der Auslöser oder ein Tipp aufs Bild fotografiert. (Die Bedienung mit drei Knöpfen ist am
   17.12.2026 nach dem Vergleich entfallen – Tims Wahl.)
-  Zum Vergleichen gibt es drei Zusätze zum Band (umschalten im Blatt „Fertig“): „Neigung“ (die Haltung des
+  Zum Vergleichen gibt es vier Zusätze zum Band (umschalten im Blatt „Fertig“): „Neigung“ (die Haltung des
   Handys schlägt die Kategorie vor), „Gleicher Blick“ (bei „Nachher“ liegt das Vorher-Foto durchscheinend über
-  dem Kamerabild) und „Sprechen“ (Auslöser halten, Kategorie sagen, loslassen).
+  dem Kamerabild), „Sprechen“ (Auslöser halten, Kategorie sagen, loslassen) und „Erkennung“ (ein Bildmodell
+  sieht aufs Kamerabild und stellt das Band selbst, bevor man auslöst; beim ersten Öffnen dieser Fassung
+  einmal vorgewählt).
   Ein Foto kann mehreren Kategorien gehören; Vorher und Beweisstück sind im Band ein Halt, dessen Fotos
   beide bekommen (aussortieren in der Durchsicht). Datum und Ort kommen beim Sichern ins Foto.
   Nichts wird hochgeladen. Der offene Auftrag liegt nur in IndexedDB dieses Browsers,
   damit er lange Pausen (Handy gesperrt, Seite geschlossen) übersteht.
-  Keine Abhängigkeiten, keine Netzwerk-Anfragen, keine Fremdschriften.
+  Keine Anfragen nach außen, keine Fremdschriften. Nur die „Erkennung“ lädt etwas nach, und zwar aus dem
+  Ordner modell/ neben dieser Seite: ONNX Runtime Web (Microsoft, MIT-Lizenz) und das Modell
+  (MobileNetV3 mit eigenem Kopf). Herkunft und Lizenzen: modell/LIESMICH.txt. Fehlt der Ordner, läuft
+  die Seite wie ohne Erkennung.
   Symbole: Tabler Icons (MIT-Lizenz), teils angepasst.
 -->
 <style>
@@ -104,6 +109,12 @@
   .vpill.hoert > svg.ic { animation: puls .6s ease-in-out infinite alternate; }
   .shot.main.hoert .ring { border-color: #93c5fd; box-shadow: 0 0 0 6px rgba(37, 99, 235, .55); }
   @media (prefers-reduced-motion: reduce) { .vpill.hoert > svg.ic { animation: none; } }
+  /* Erkennung: Text in einem Knopf der Anzeige kürzt sich selbst; beim Laden pulst das Zeichen */
+  .vpill button.lbl { max-width: 100%; }
+  .vpill .tt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vpill .tt + svg.ic { margin-left: 4px; opacity: .8; }
+  .vpill.laedt > svg.ic { animation: puls .8s ease-in-out infinite alternate; }
+  @media (prefers-reduced-motion: reduce) { .vpill.laedt > svg.ic { animation: none; } }
   /* Standort: Form sagt den Zustand – Punkt = da, gestrichelt = wird gesucht, durchgestrichen = aus */
   #ort[data-s="aus"], #ort[data-s="verboten"] { color: #fdba74; }
   #ort[data-s="sucht"] svg { animation: puls 1s ease-in-out infinite alternate; }
@@ -176,6 +187,11 @@
   .bc[aria-pressed="true"] > span { background: #fff; color: #0f172a; font-weight: 750; text-shadow: none; }
   .bc[aria-pressed="true"] .cnt { background: rgba(15, 23, 42, .14); }
   .bc.bump .cnt { animation: bump .25s ease-out; }
+  /* Die Erkennung hat das Band gestellt: Der neue Halt zuckt kurz, damit man den Sprung sieht */
+  .bc.sprung > span { animation: sprung .45s ease-out; }
+  @keyframes sprung { 35% { transform: scale(1.16); box-shadow: 0 0 0 5px rgba(255, 255, 255, .45); } }
+  @media (prefers-reduced-motion: reduce) { .bc.sprung > span { animation: sprung-r .6s step-end; }
+    @keyframes sprung-r { from { box-shadow: 0 0 0 4px rgba(255, 255, 255, .7); } to { box-shadow: none; } } }
   .cell { display: grid; place-items: center; min-width: 96px; height: 78px; justify-self: center; }
   .cell .thumb { width: 56px; height: 56px; border-radius: 14px; }
   /* das aufgenommene Bild fliegt in den Stapel: zeigt, wo es gelandet ist */
@@ -211,6 +227,7 @@
     display: flex; align-items: center; justify-content: center; gap: 6px; border: 2px solid transparent; }
   .seg4 button[aria-pressed="true"] { background: var(--s-accent); color: #fff; }
   .seg4 button svg.ic { font-size: 18px; }
+  .seg4 button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .v-hint { margin: 8px 0 2px; font-size: 13px; line-height: 1.4; color: var(--s-muted); }
   .sw { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 6px; font-size: 15px;
     color: var(--s-ink); text-align: left; }
@@ -738,6 +755,13 @@ function sdbExifSchonDa(bytes) {
   var I_AUGE = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>';
   var I_MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>';
   var I_WEITER = '<path d="m9 6 6 6-6 6"/>';
+  var I_RAHMEN = '<path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/>';
+  var I_UNKLAR = I_RAHMEN + '<path d="M9.7 9.8a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.1.8-1.1 1.6"/><path d="M12 16.2v.01"/>';
+  var I_HAND = '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 5.5v-2a1.5 1.5 0 1 1 3 0V12"/><path d="M14 5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M17 7.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2 .2a6 6 0 0 1-5-2.7L7 19c-.3-.5-1.4-2.4-3.3-5.7a1.5 1.5 0 0 1 .5-2 1.9 1.9 0 0 1 2.3.3L8 13"/>';
+  var I_UHR = '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>';
+  var I_AUGE_AUS = '<path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M16.7 16.7A9.6 9.6 0 0 1 12 18c-3.6 0-6.6-2-9-6 1.3-2.1 2.7-3.7 4.3-4.7m3-1.1A9 9 0 0 1 12 6c3.6 0 6.6 2 9 6-.7 1.1-1.4 2.1-2.2 2.9"/><path d="M3 3l18 18"/>';
+  var I_NEU = '<path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"/>';
+  var I_LADEN = '<circle cx="12" cy="12" r="8" stroke-dasharray="3.2 3.2"/><path d="M12 8.5v6"/><path d="m9.5 12.5 2.5 2.5 2.5-2.5"/>';
   var VARIANTEN = [
     { id: 'band', name: 'Band', icon: '<path d="M3 9h18"/><path d="M3 15h18"/><path d="M8 9v6"/><path d="M16 9v6"/>',
       hint: 'Kategorie im Band wählen, dann auslösen.' },
@@ -746,10 +770,15 @@ function sdbExifSchonDa(bytes) {
     { id: 'blick', name: 'Gleicher Blick', icon: I_AUGE,
       hint: 'Bei „Nachher“ liegt das Vorher-Foto durchscheinend über dem Kamerabild – so stehst du wieder genau dort. Jedes Vorher bekommt sein Nachher.' },
     { id: 'sprechen', name: 'Sprechen', icon: I_MIC,
-      hint: 'Auslöser gedrückt halten, Kategorie sagen („Tiefenlage“), loslassen – das Foto ist gemacht. Kurz tippen löst wie immer aus.' }
+      hint: 'Auslöser gedrückt halten, Kategorie sagen („Tiefenlage“), loslassen – das Foto ist gemacht. Kurz tippen löst wie immer aus.' },
+    { id: 'erkennung', name: 'Erkennung', icon: I_RAHMEN + '<path d="m8.5 12 2.5 2.5 4.5-5"/>',
+      hint: 'Das Kamerabild wählt die Kategorie: Das Band springt, bevor du auslöst. Wählst du selbst, gilt das, bis du nach einem Foto etwas anderes vor der Kamera hast. Nach 20 Minuten Pause steht „Nachher“ vorn. Lädt beim ersten Mal rund 23 MB nach.' }
   ];
   var VBY = {}; VARIANTEN.forEach(function (v) { VBY[v.id] = v; });
   var variante = VBY[merk('ke_variante')] ? merk('ke_variante') : 'band';
+  // Diese Fassung bringt die Erkennung mit: beim ersten Öffnen einmal vorwählen, damit man sie gleich sieht –
+  // auch wenn schon eine andere Bedienung gemerkt war. Danach gilt wieder, was man selbst wählt.
+  if (merk('ke_erk_gezeigt') !== '1') { variante = 'erkennung'; merk('ke_variante', variante); merk('ke_erk_gezeigt', '1'); }
 
   // Neigung: Wohin zeigt die Kamera? d = 1 senkrecht nach unten, 0 waagerecht
   var STEIL = ['FotoTiefenlage', 'FotoLageplan'];
@@ -872,6 +901,187 @@ function sdbExifSchonDa(bytes) {
     renderVariante();
   }
 
+  // ---------- Erkennung: Das Kamerabild wählt die Kategorie vor ----------
+  // Ein kleines Bildmodell (MobileNetV3 mit einem Kopf für sechs Halte des Bands) ordnet etwa zweimal je Sekunde
+  // ein verkleinertes Kamerabild ein. Gerechnet wird in einem eigenen Faden (Worker), damit Auslöser und Bild
+  // nicht stocken. Laufzeit und Modell liegen im Ordner modell/ neben der Seite und werden erst nach dem Start der
+  // Kamera geladen. Fehlen sie, bleibt alles wie ohne Erkennung.
+  // Aus der Messung an Tims Fotos (analyse/kategorie-messung.md): Vorher/Beweisstück und Nachher sehen sich zu
+  // ähnlich. Das Bild sagt deshalb nur „Schadensstelle“ (S), zwischen den beiden entscheidet die Pause.
+  var ERK_KL = ['FotoUmfeld', 'beide', 'FotoTiefenlage', 'FotoLageplan', NACHHER, 'FotoFirmierung'];   // Ausgänge des Modells
+  var ERK_N = 448;               // Kantenlänge des Bilds fürs Modell
+  var ERK_SCHWELLE = 0.7;        // so sicher muss eine Klasse sein …
+  var ERK_FOLGE = 2;             // … und so oft hintereinander, bevor das Band springt
+  var ERK_TAKT = 450;            // ms zwischen zwei Einordnungen (langsames Gerät: das Vierfache der Rechenzeit)
+  var ERK_PAUSE = 20 * 60000;    // nach so langer Pause ist „Nachher“ dran
+  var erkHaken = window.__keErk = window.__keErk || {};   // Prüf-Haken: .quelle = eigenes Bild statt des Kamerabilds
+  // stand: aus · laedt · bereit · fehlt. sieht: was stabil erkannt ist (Halt, 'S', null = nichts Klares, undefined = noch nichts)
+  var erk = { stand: 'aus', worker: null, timer: null, wartet: false, seit: 0, roh: undefined, folge: 0, sieht: undefined,
+    hand: false, handRef: null, handFoto: false, handZeit: 0, finger: 0, ms: 0, greif: 0, n: 0, p: null, cv: null, cx: null };
+  erkHaken.stand = function () {
+    return { stand: erk.stand, sieht: erk.sieht === undefined ? '' : erk.sieht, hand: erk.hand, ms: erk.ms, greif: erk.greif, n: erk.n, p: erk.p };
+  };
+
+  // Läuft im eigenen Faden. Wird als Text übergeben, deshalb greift die Funktion auf nichts von außen zu.
+  function erkWorker() {
+    var sitzung = null;
+    self.onmessage = function (e) {
+      var d = e.data;
+      if (d.was === 'laden') {
+        try { importScripts(d.basis + 'ort.wasm.min.js'); } catch (err) { self.postMessage({ was: 'fehler', text: 'Laufzeit fehlt' }); return; }
+        ort.env.wasm.numThreads = 1;          // mehrere Fäden bräuchten besondere Kopfzeilen des Servers
+        ort.env.wasm.wasmPaths = d.basis;
+        fetch(d.basis + 'kategorie.onnx').then(function (r) {
+          if (!r.ok) throw new Error('Modell fehlt');
+          return r.arrayBuffer();
+        }).then(function (buf) {
+          return ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'] });
+        }).then(function (s) {                // einmal leer rechnen: Die erste Einordnung dauert sonst viel länger
+          return s.run({ bild: new ort.Tensor('uint8', new Uint8Array(d.n * d.n * 4), [1, d.n, d.n, 4]) }).then(function () { sitzung = s; });
+        }).then(function () { self.postMessage({ was: 'bereit' }); },
+          function (err) { self.postMessage({ was: 'fehler', text: String((err && err.message) || err) }); });
+      } else if (d.was === 'bild' && sitzung) {
+        var t0 = performance.now();
+        sitzung.run({ bild: new ort.Tensor('uint8', new Uint8Array(d.buf), [1, d.n, d.n, 4]) }).then(function (aus) {
+          self.postMessage({ was: 'p', p: Array.prototype.slice.call(aus.p.data), ms: performance.now() - t0 });
+        }, function (err) { self.postMessage({ was: 'fehler', text: String((err && err.message) || err) }); });
+      }
+    };
+  }
+  function erkLaden() {
+    if (erk.stand === 'laedt' || erk.stand === 'bereit') return;
+    if (!window.Worker || !window.WebAssembly) { erk.stand = 'fehlt'; renderVpill(); return; }
+    var w;
+    try {
+      var u = URL.createObjectURL(new Blob(['(' + erkWorker.toString() + ')()'], { type: 'text/javascript' }));
+      w = new Worker(u);
+      setTimeout(function () { URL.revokeObjectURL(u); }, 15000);
+    } catch (e) { erk.stand = 'fehlt'; renderVpill(); return; }
+    erk.worker = w; erk.stand = 'laedt'; erk.wartet = false;
+    w.onmessage = function (e) {
+      if (w !== erk.worker) return;
+      var d = e.data;
+      if (d.was === 'bereit') { erk.stand = 'bereit'; erk.roh = undefined; erk.folge = 0; erk.sieht = undefined; renderVpill(); erkPlan(30); }
+      else if (d.was === 'p') { erk.wartet = false; erkErgebnis(d.p, d.ms); }
+      else if (d.was === 'fehler') erkFehlt();
+    };
+    w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); if (w === erk.worker) erkFehlt(); };
+    w.postMessage({ was: 'laden', basis: new URL('modell/', location.href).href, n: ERK_N });
+    renderVpill();
+  }
+  function erkFehlt() {
+    if (erk.worker) { try { erk.worker.terminate(); } catch (e) {} }
+    erk.worker = null; erk.wartet = false; erk.stand = 'fehlt'; clearTimeout(erk.timer);
+    renderVpill();
+  }
+  function erkStart() {          // die Bedienung „Erkennung“ ist gewählt
+    erk.roh = undefined; erk.folge = 0; erk.sieht = undefined; erk.hand = false;
+    if (track) erkLaden();       // sonst lädt sie, sobald die Kamera läuft
+    erkPlan(30);
+  }
+  function erkPlan(ms) {
+    clearTimeout(erk.timer);
+    if (variante === 'erkennung' && erk.stand === 'bereit') erk.timer = setTimeout(erkTakt, ms);
+  }
+  // Ein Bild greifen und zum Einordnen schicken: mittleres Quadrat (87,5 % der kurzen Seite, wie beim Lernen), 448 Punkte
+  function erkTakt() {
+    if (variante !== 'erkennung' || erk.stand !== 'bereit') return;
+    if (erk.wartet && Date.now() - erk.seit > 15000) { erkFehlt(); return; }     // der Faden antwortet nicht mehr
+    var q = erkHaken.quelle || video, w = q.videoWidth || q.naturalWidth || q.width, h = q.videoHeight || q.naturalHeight || q.height;
+    var ruht = erk.wartet || document.hidden || !$('review').hidden || !$('done').hidden || !w || !h ||
+      (q === video && (!track || video.readyState < 2));
+    if (ruht) { erkPlan(ERK_TAKT); return; }
+    var t0 = performance.now(), buf;
+    try {
+      if (!erk.cv) {
+        erk.cv = document.createElement('canvas'); erk.cv.width = erk.cv.height = ERK_N;
+        erk.cx = erk.cv.getContext('2d', { willReadFrequently: true }); erk.cx.imageSmoothingQuality = 'high';
+      }
+      var s = Math.round(Math.min(w, h) * 0.875);
+      erk.cx.drawImage(q, (w - s) / 2, (h - s) / 2, s, s, 0, 0, ERK_N, ERK_N);
+      buf = erk.cx.getImageData(0, 0, ERK_N, ERK_N).data.buffer;
+    } catch (e) { erkPlan(ERK_TAKT * 2); return; }
+    erk.greif = performance.now() - t0;
+    erk.wartet = true; erk.seit = Date.now();
+    erk.worker.postMessage({ was: 'bild', buf: buf, n: ERK_N }, [buf]);
+    erkPlan(ERK_TAKT);           // falls die Antwort ausbleibt; kommt sie, plant sie selbst neu
+  }
+  function erkErgebnis(p, ms) {
+    erk.ms = ms; erk.n++; erk.p = p;
+    var g = {}, top = null, pt = 0;
+    ERK_KL.forEach(function (k, i) { var kk = k === 'beide' || k === NACHHER ? 'S' : k; g[kk] = (g[kk] || 0) + p[i]; });
+    Object.keys(g).forEach(function (k) { if (g[k] > pt) { pt = g[k]; top = k; } });
+    var roh = pt >= ERK_SCHWELLE ? top : null;
+    if (roh === erk.roh) erk.folge++; else { erk.roh = roh; erk.folge = 1; }
+    if (erk.folge >= ERK_FOLGE) erk.sieht = roh;      // erst zweimal hintereinander dasselbe gilt
+    erkAnwenden();
+    erkPlan(Math.max(ERK_TAKT, Math.min(3000, ms * 4)));
+  }
+  function erkLetztes() { return photos.length ? photos[photos.length - 1] : null; }
+  function erkPause() { var l = erkLetztes(); return !!l && count('beide') > 0 && Date.now() - l.ts >= ERK_PAUSE; }
+  // „Nachher“ ist dran, wenn es Vorher/Beweisstück schon gibt und seit dem letzten Foto 20 Minuten vergangen sind
+  // (in Tims echten Einsätzen kam Nachher immer erst nach 27 Minuten oder mehr) – oder das letzte Foto schon Nachher war.
+  function erkNachherDran() {
+    var l = erkLetztes();
+    return !!l && count('beide') > 0 && (l.cats.indexOf(NACHHER) >= 0 || Date.now() - l.ts >= ERK_PAUSE);
+  }
+  // Wohin die Erkennung das Band stellen würde. null: Das Band bleibt, wo es ist.
+  function erkZiel() {
+    if (erk.sieht === undefined) return null;
+    var nach = erkNachherDran();
+    if (erk.sieht === 'S') return nach ? NACHHER : 'beide';
+    return erk.sieht || (nach ? NACHHER : null);       // zeigt das Bild klar etwas anderes, gilt das Bild
+  }
+  // Von Hand gewählt (Band, Wischen). Das gilt, bis ein Foto gemacht ist UND die Erkennung danach etwas anderes sieht
+  // als bei diesem Foto. Grund: Fotografiert wird in Blöcken von zwei bis vier Fotos. Wer von Hand umstellt, tut das,
+  // weil die Erkennung hier falsch liegt – beim nächsten Foto desselben Blocks läge sie wieder genauso falsch.
+  // Erst wenn sie ein anderes Motiv sieht, darf sie wieder wählen. Ein Tipp auf die Anzeige oben links gibt sie sofort frei.
+  function erkHand() {
+    if (variante !== 'erkennung') return;
+    if (erk.stand === 'bereit' && jetzt === erkZiel()) { erk.hand = false; return; }     // dieselbe Wahl wie die Erkennung
+    erk.hand = true; erk.handFoto = false; erk.handRef = erk.sieht || null; erk.handZeit = Date.now();
+  }
+  function erkFoto() {           // gerade ausgelöst
+    if (erk.hand) { erk.handFoto = true; erk.handRef = erk.sieht || erk.handRef; }
+    erk.handZeit = Date.now();
+  }
+  function erkAnwenden() {
+    if (variante !== 'erkennung' || erk.stand !== 'bereit') return;
+    if (erk.hand) {
+      if (Date.now() - erk.handZeit >= ERK_PAUSE) erk.hand = false;                  // nach langer Pause beginnt etwas Neues
+      else if (erk.handFoto && erk.sieht && erk.sieht !== erk.handRef) {
+        if (erk.handRef) erk.hand = false; else erk.handRef = erk.sieht;             // war vorher nichts klar, merkt sie sich erst das Motiv
+      }
+    }
+    var z = erkZiel();
+    // Nie springen, solange ein Finger auf dem Glas liegt: Zwischen Antippen und Auslösen ändert sich nichts.
+    // (Höchstens 8 Sekunden lang – falls das Ende einer Berührung einmal nicht gemeldet wird.)
+    var finger = erk.finger && Date.now() - erk.finger < 8000;
+    if (!erk.hand && z && z !== jetzt && !finger) {
+      waehle(z, true);
+      var el = $('band').querySelector('.bc[data-cat="' + z + '"]');
+      if (el) { el.classList.remove('sprung'); void el.offsetWidth; el.classList.add('sprung'); }
+      announce(BY[z].name + ' erkannt');
+    } else renderVpill();
+  }
+  document.addEventListener('touchstart', function () { erk.finger = Date.now(); }, { capture: true, passive: true });
+  ['touchend', 'touchcancel'].forEach(function (n) {
+    document.addEventListener(n, function (e) { erk.finger = e.touches && e.touches.length ? Date.now() : 0; }, { capture: true, passive: true });
+  });
+  function erkPille() {          // was oben links steht: je Zustand ein eigenes Zeichen, nicht nur andere Worte
+    if (erk.stand === 'laedt') return { cls: 'laedt', h: svg(I_LADEN) + '<span class="t">Erkennung lädt</span>' };
+    if (erk.stand === 'fehlt') return { h: '<button type="button" class="lbl" data-a="erk-neu" aria-label="Erkennung fehlt. Antippen lädt sie noch einmal">' +
+      svg(I_AUGE_AUS) + '<span class="tt">Erkennung fehlt</span>' + svg(I_NEU) + '</button>' };
+    if (erk.stand !== 'bereit') return { h: '' };
+    var z = erkZiel(), name = erk.sieht === 'S' ? 'Schadensstelle' : erk.sieht ? BY[erk.sieht].kurz : '';
+    if (erk.hand) return { h: '<button type="button" class="lbl" data-a="erk-frei" aria-label="Von Hand gewählt' + (name ? ', die Erkennung sieht ' + name : '') +
+      '. Antippen: Die Erkennung wählt wieder">' + svg(I_HAND) + '<span class="tt">Von Hand' + (name ? ' · sieht ' + name : '') + '</span></button>' };
+    if (z === NACHHER && erkPause()) return { h: svg(I_UHR) + '<span class="t">Nach Pause: Nachher</span>' };
+    if (z === NACHHER && !erk.sieht) return { h: svg(I_VORN) + '<span class="t">Weiter mit Nachher</span>' };
+    if (z) return { h: svg(I_AUGE) + '<span class="t">Erkannt: ' + BY[z].kurz + '</span>' };
+    return { h: svg(I_UNKLAR) + '<span class="t">Nichts klar erkannt</span>' };
+  }
+
   // Der Zusatz oben links: zeigt, was die gewählte Bedienung gerade tut
   function renderVpill() {
     var b = $('vpill'), h = '', cls = '';
@@ -889,8 +1099,11 @@ function sdbExifSchonDa(bytes) {
     } else if (variante === 'sprechen') {
       if (hoer) { cls = 'hoert'; h = svg(I_MIC) + '<span class="t">' + (hoer.cat ? BY[hoer.cat].kurz + ' – loslassen' : 'Hört zu …') + '</span>'; }
       else h = svg(I_MIC) + '<span class="t">' + (SR ? 'Auslöser halten und sprechen' : 'Sprechen geht hier nicht') + '</span>';
+    } else if (variante === 'erkennung') {
+      var ep = erkPille(); h = ep.h; cls = ep.cls || '';
     }
     b.classList.toggle('hoert', cls === 'hoert');
+    b.classList.toggle('laedt', cls === 'laedt');
     if (b.innerHTML !== h) b.innerHTML = h;
     b.hidden = !h;
   }
@@ -907,6 +1120,8 @@ function sdbExifSchonDa(bytes) {
     if (was === 'erlauben') neigungFragen();
     else if (was === 'auge') blick.auge = !blick.auge;
     else if (was === 'weiter') { var v = vorherFotos(); if (v.length) blick.i = (blick.i + 1) % v.length; }
+    else if (was === 'erk-neu') erkLaden();
+    else if (was === 'erk-frei') { erk.hand = false; erkAnwenden(); }
     renderVariante();
   });
 
@@ -925,6 +1140,7 @@ function sdbExifSchonDa(bytes) {
     if (!VBY[id]) return;
     variante = id; merk('ke_variante', id);
     if (id === 'neigung') neigungStart(); else neigungStop();
+    if (id === 'erkennung') erkStart(); else clearTimeout(erk.timer);
     blick.warNachher = false;
     renderVarianten(); render();
   }
@@ -967,7 +1183,7 @@ function sdbExifSchonDa(bytes) {
           var r = c.getBoundingClientRect(), x = Math.abs(r.left + r.width / 2 - mid);
           if (x < d) { d = x; best = c; }
         });
-        if (best && best.dataset.cat !== jetzt) { neig.manuell = true; jetzt = best.dataset.cat; render(); announce(BY[jetzt].name); }
+        if (best && best.dataset.cat !== jetzt) { neig.manuell = true; jetzt = best.dataset.cat; erkHand(); render(); announce(BY[jetzt].name); }
       }, 140);
     }, { passive: true });
   }
@@ -986,7 +1202,7 @@ function sdbExifSchonDa(bytes) {
     var ziel = el.offsetLeft + el.offsetWidth / 2 - box.clientWidth / 2;
     if (weich && box.scrollTo && !reduziert()) box.scrollTo({ left: ziel, behavior: 'smooth' }); else box.scrollLeft = ziel;
   }
-  function waehle(key, auto) { key = bandKey(key); if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; render(); centerBand(true); }
+  function waehle(key, auto) { key = bandKey(key); if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; if (!auto) erkHand(); render(); centerBand(true); }
   // Wischen über das Bild: eine Kategorie weiter oder zurück
   function schritt(d) {
     var i = 0; BAND.forEach(function (k, n) { if (k.key === jetzt) i = n; });
@@ -1175,6 +1391,7 @@ function sdbExifSchonDa(bytes) {
     renderZooms();
     reveal();
     startOrt();
+    if (variante === 'erkennung') { erkLaden(); erkPlan(ERK_TAKT); }     // erst jetzt, im Hintergrund
   }
 
   // Einzelne Objektive (nur wenn es die Kamera mit allen Objektiven nicht gibt): Wechsel mit Überblendung
@@ -1485,6 +1702,7 @@ function sdbExifSchonDa(bytes) {
     if (blickAktiv() && blick.auge && cat === NACHHER) { var vv = vorherFotos()[blick.i]; if (vv) p.zu = vv.id; }
     photos.push(p);
     letztes = p.id;
+    erkFoto();
     if (p.zu) { var nx = offenesVorher(); if (nx >= 0) blick.i = nx; }
     tick();
     var fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
@@ -1736,7 +1954,9 @@ function sdbExifSchonDa(bytes) {
       (zoomCaps ? ', Zoom ' + fz(zoomCaps.min) + ' bis ' + fz(zoomCaps.max) : ', kein Zoom') +
       (video.videoWidth ? ', ' + video.videoWidth + ' × ' + video.videoHeight : '') +
       (multi ? ', fließend' : ', einzeln') + (st.zoom ? ', jetzt ' + fz(st.zoom) : '') +
-      ', Standort ' + ({ an: 'da', sucht: 'wird gesucht', aus: 'aus', verboten: 'nicht erlaubt', fehlt: 'gibt es hier nicht' })[ortStand] + '.';
+      ', Standort ' + ({ an: 'da', sucht: 'wird gesucht', aus: 'aus', verboten: 'nicht erlaubt', fehlt: 'gibt es hier nicht' })[ortStand] +
+      (variante !== 'erkennung' ? '' : ', Erkennung ' + (erk.stand === 'bereit' ? (erk.n ? Math.round(erk.ms) + ' ms je Bild (dazu ' + Math.round(erk.greif) + ' ms fürs Greifen)' : 'bereit')
+        : erk.stand === 'laedt' ? 'lädt' : erk.stand === 'fehlt' ? 'fehlt' : 'wartet auf die Kamera')) + '.';
 
     var s = $('save');
     s.classList.toggle('is-saved', shared);
@@ -1760,7 +1980,7 @@ function sdbExifSchonDa(bytes) {
   });
   function finishJob() {
     photos.forEach(function (p) { if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl); });
-    photos = []; shared = false; files = null; jetzt = FOLGE[0]; centerBand(false);
+    photos = []; shared = false; files = null; jetzt = FOLGE[0]; centerBand(false); erk.hand = false;
     tx('readwrite', function (s) { s.clear(); }).catch(function () {});
     $('done').hidden = true;
     render();
