@@ -11,10 +11,13 @@
 <!-- Leeres Symbol: Der Browser soll nicht einmal nach /favicon.ico fragen. -->
 <link rel="icon" href="data:,">
 <!--
-  Entwurf zum Ausprobieren am iPhone (vierte Fassung, 17.12.2026).
+  Entwurf zum Ausprobieren am iPhone (fünfte Fassung, 17.12.2026).
   Alle Kategorien stehen als Band über einem Auslöser, in der Reihenfolge der Arbeit. Wischen wechselt die
   Kategorie, der Auslöser oder ein Tipp aufs Bild fotografiert. (Die Bedienung mit drei Knöpfen ist am
   17.12.2026 nach dem Vergleich entfallen – Tims Wahl.)
+  Zum Vergleichen gibt es drei Zusätze zum Band (umschalten im Blatt „Fertig“): „Neigung“ (die Haltung des
+  Handys schlägt die Kategorie vor), „Gleicher Blick“ (bei „Nachher“ liegt das Vorher-Foto durchscheinend über
+  dem Kamerabild) und „Sprechen“ (Auslöser halten, Kategorie sagen, loslassen).
   Ein Foto kann mehreren Kategorien gehören. Datum und Ort kommen beim Sichern ins Foto.
   Nichts wird hochgeladen. Der offene Auftrag liegt nur in IndexedDB dieses Browsers,
   damit er lange Pausen (Handy gesperrt, Seite geschlossen) übersteht.
@@ -61,6 +64,10 @@
   /* Standbild über dem Wechsel der Kamera: weich überblenden statt springen */
   #freeze { opacity: 0; pointer-events: none; filter: blur(14px); transition: opacity .28s ease-out; }
   #freeze.on { opacity: 1; transition: none; }
+  /* „Gleicher Blick“: das Vorher-Foto liegt durchscheinend über dem Kamerabild, genau wie das Kamerabild eingepasst */
+  #ghost { position: absolute; left: 0; top: env(safe-area-inset-top); width: 100%; height: calc(100% - env(safe-area-inset-top));
+    object-fit: contain; object-position: 50% 0; opacity: .42; pointer-events: none; }
+  #ghost[hidden] { display: none; }
   .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
   .flash.go { animation: flash .22s ease-out; }
   @keyframes flash { from { opacity: .7; } to { opacity: 0; } }
@@ -81,6 +88,21 @@
     padding: 10px calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)); }
   .hud-top > * { pointer-events: auto; }
   .hud-top .grow { flex: 1 1 auto; pointer-events: none; }
+  /* Zusatz der gewählten Bedienung, oben links: zeigt, was sie gerade tut */
+  .vpill { display: flex; align-items: center; min-height: 44px; min-width: 0; max-width: calc(100vw - 140px); border-radius: 22px;
+    font-size: 14px; font-weight: 650; }
+  .vpill[hidden] { display: none; }
+  .vpill .t { min-width: 0; padding: 0 14px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vpill > svg.ic { flex: 0 0 auto; margin: 0 6px 0 12px; font-size: 20px; }
+  .vpill button { display: flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0 6px; justify-content: center; }
+  .vpill button.lbl { padding: 0 14px 0 4px; min-width: 0; }
+  .vpill button svg.ic { flex: 0 0 auto; font-size: 20px; }
+  .vpill button[aria-pressed="false"] svg.ic { opacity: .55; }
+  .vpill .sep { width: 1px; align-self: stretch; margin: 10px 0; background: rgba(255, 255, 255, .3); }
+  .vpill.hoert { background: rgba(37, 99, 235, .88); border-color: transparent; }
+  .vpill.hoert > svg.ic { animation: puls .6s ease-in-out infinite alternate; }
+  .shot.main.hoert .ring { border-color: #93c5fd; box-shadow: 0 0 0 6px rgba(37, 99, 235, .55); }
+  @media (prefers-reduced-motion: reduce) { .vpill.hoert > svg.ic { animation: none; } }
   /* Standort: Form sagt den Zustand – Punkt = da, gestrichelt = wird gesucht, durchgestrichen = aus */
   #ort[data-s="aus"], #ort[data-s="verboten"] { color: #fdba74; }
   #ort[data-s="sucht"] svg { animation: puls 1s ease-in-out infinite alternate; }
@@ -161,7 +183,7 @@
 
   /* quer: Knöpfe an den rechten Rand */
   @media (orientation: landscape) {
-    #video, #freeze { top: 0; height: 100%; object-position: 0 50%; left: env(safe-area-inset-left); width: calc(100% - env(safe-area-inset-left)); }
+    #video, #freeze, #ghost { top: 0; height: 100%; object-position: 0 50%; left: env(safe-area-inset-left); width: calc(100% - env(safe-area-inset-left)); }
     .hud-top { top: 0; right: calc(124px + env(safe-area-inset-right)); padding-right: 10px; }
     .hud-bottom { left: auto; top: 0; width: calc(124px + env(safe-area-inset-right)); justify-content: center; gap: 4px;
       padding: 6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 8px;
@@ -181,7 +203,14 @@
   .hint.small { font-size: 12px; margin: 12px 0 0; overflow-wrap: anywhere; }
   .rv-info .rv-meta { flex: 1 0 100%; font-size: 13px; color: var(--s-muted); }
   /* Einstellung im Blatt „Fertig“ */
-  .set { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--s-line); }
+  .set { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--s-line); }
+  .set h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; color: var(--s-muted); }
+  .seg4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seg4 button { min-height: 46px; border-radius: 12px; background: var(--s-chip); color: var(--s-ink); font-size: 15px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 6px; border: 2px solid transparent; }
+  .seg4 button[aria-pressed="true"] { background: var(--s-accent); color: #fff; }
+  .seg4 button svg.ic { font-size: 18px; }
+  .v-hint { margin: 8px 0 2px; font-size: 13px; line-height: 1.4; color: var(--s-muted); }
   .sw { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 6px; font-size: 15px;
     color: var(--s-ink); text-align: left; }
   .sw .lbl { flex: 1; }
@@ -284,6 +313,7 @@
 <body>
 <div id="app">
   <video id="video" class="wait" playsinline muted autoplay></video>
+  <img id="ghost" alt="" hidden>
   <canvas id="freeze" aria-hidden="true"></canvas>
   <div class="flash" id="flash"></div>
   <div class="cam-msg" id="cam-msg" hidden>
@@ -292,6 +322,7 @@
   </div>
 
   <div class="hud-top">
+    <div class="vpill glass" id="vpill" hidden></div>
     <span class="grow"></span>
     <button class="round glass" id="ort" type="button" aria-label="Standort" hidden></button>
     <button class="round glass" id="torch" type="button" aria-pressed="false" aria-label="Licht" hidden>
@@ -368,6 +399,9 @@
     <input type="file" id="file" accept="image/*" multiple>
     <button class="btn plain" id="done-back" type="button">Weiter fotografieren</button>
     <div class="set">
+      <h3>Bedienung im Entwurf</h3>
+      <div class="seg4" id="varianten" role="group" aria-label="Bedienung"></div>
+      <p class="v-hint" id="v-hint"></p>
       <button class="sw" type="button" id="sw-tipp" role="switch" aria-checked="true"><span class="lbl">Tippen aufs Bild löst aus</span><i aria-hidden="true"></i></button>
     </div>
     <p class="hint small" id="done-cam"></p>
@@ -660,7 +694,7 @@ function sdbExifSchonDa(bytes) {
     });
   }
   function save(p) {
-    return tx('readwrite', function (s) { s.put({ id: p.id, cat: p.cats[0], cats: p.cats, ts: p.ts, src: p.src, geo: p.geo || null, w: p.w || 0, h: p.h || 0, blob: p.blob, thumb: p.thumb }); });
+    return tx('readwrite', function (s) { s.put({ id: p.id, cat: p.cats[0], cats: p.cats, zu: p.zu || null, ts: p.ts, src: p.src, geo: p.geo || null, w: p.w || 0, h: p.h || 0, blob: p.blob, thumb: p.thumb }); });
   }
   function drop(id) { return tx('readwrite', function (s) { s.delete(id); }); }
 
@@ -676,6 +710,201 @@ function sdbExifSchonDa(bytes) {
   // ---------- Einstellungen des Entwurfs (nur auf diesem Handy) ----------
   function merk(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
   var tippBild = merk('ke_tipp') !== 'aus';
+
+  // ---------- Bedienung: das Band und drei Zusätze zum Vergleichen ----------
+  var VORHER = 'FotoSchadensstelleVorInstandsetzung', NACHHER = 'FotoSchadenstelleNachInstandsetzung';
+  var I_UNTEN = '<path d="M12 4v15"/><path d="m6 13 6 6 6-6"/>', I_VORN = '<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/>';
+  var I_AUGE = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>';
+  var I_MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>';
+  var I_WEITER = '<path d="m9 6 6 6-6 6"/>';
+  var VARIANTEN = [
+    { id: 'band', name: 'Band', icon: '<path d="M3 9h18"/><path d="M3 15h18"/><path d="M8 9v6"/><path d="M16 9v6"/>',
+      hint: 'Kategorie im Band wählen, dann auslösen.' },
+    { id: 'neigung', name: 'Neigung', icon: I_UNTEN,
+      hint: 'Die Haltung wählt: Handy steil nach unten (Grube, Papier) → Tiefenlage oder Lageplan, sonst die Reihe Umfeld, Vorher, Beweisstück, Nachher. Im Band bleibt alles änderbar.' },
+    { id: 'blick', name: 'Gleicher Blick', icon: I_AUGE,
+      hint: 'Bei „Nachher“ liegt das Vorher-Foto durchscheinend über dem Kamerabild – so stehst du wieder genau dort. Jedes Vorher bekommt sein Nachher.' },
+    { id: 'sprechen', name: 'Sprechen', icon: I_MIC,
+      hint: 'Auslöser gedrückt halten, Kategorie sagen („Tiefenlage“), loslassen – das Foto ist gemacht. Kurz tippen löst wie immer aus.' }
+  ];
+  var VBY = {}; VARIANTEN.forEach(function (v) { VBY[v.id] = v; });
+  var variante = VBY[merk('ke_variante')] ? merk('ke_variante') : 'band';
+
+  // Neigung: Wohin zeigt die Kamera? d = 1 senkrecht nach unten, 0 waagerecht
+  var STEIL = ['FotoTiefenlage', 'FotoLageplan'];
+  var neig = { an: false, erlaubt: null, spur: null, manuell: false };
+  function onOrient(e) {
+    if (e.beta == null || e.gamma == null) return;
+    var r = Math.PI / 180, d = Math.cos(e.beta * r) * Math.cos(e.gamma * r);
+    var spur = neig.spur;
+    if (d > 0.82) spur = 'unten'; else if (d < 0.62) spur = 'vorn';    // dazwischen bleibt es, wie es war
+    if (!spur) spur = d > 0.72 ? 'unten' : 'vorn';
+    if (spur !== neig.spur) { neig.spur = spur; neig.manuell = false; vorschlag(); renderVariante(); }
+  }
+  function spurListe() { return neig.spur === 'unten' ? STEIL : FOLGE.filter(function (k) { return STEIL.indexOf(k) < 0; }); }
+  function vorschlag() {
+    if (variante !== 'neigung' || !neig.spur || neig.manuell) return;
+    var l = spurListe(), k = null;
+    for (var i = 0; i < l.length; i++) if (!count(l[i])) { k = l[i]; break; }
+    if (!k) k = l.indexOf(jetzt) >= 0 ? jetzt : l[l.length - 1];
+    if (k !== jetzt) { waehle(k, true); announce(BY[k].name); }
+  }
+  function neigungHoeren() {
+    if (neig.an) return;
+    window.addEventListener('deviceorientation', onOrient); neig.an = true; neig.erlaubt = true;
+  }
+  function neigungStart() {
+    var D = window.DeviceOrientationEvent;
+    if (!D) { neig.erlaubt = false; return; }
+    if (typeof D.requestPermission !== 'function') neigungHoeren();   // iPhone: erst nach einem Tipp, siehe unten
+  }
+  // Safari am iPhone fragt nur aus einem Tipp heraus nach dem Bewegungssensor
+  function neigungFragen() {
+    var D = window.DeviceOrientationEvent;
+    if (variante !== 'neigung' || neig.an || !D || typeof D.requestPermission !== 'function') return;
+    D.requestPermission().then(function (s) {
+      if (s === 'granted') neigungHoeren(); else neig.erlaubt = false;
+      renderVariante();
+    }, function () { neig.erlaubt = false; renderVariante(); });
+  }
+  function neigungStop() { if (neig.an) window.removeEventListener('deviceorientation', onOrient); neig.an = false; neig.spur = null; }
+
+  // Gleicher Blick: welches Vorher-Foto liegt über dem Bild, und ist es sichtbar?
+  var blick = { auge: true, i: 0, warNachher: false };
+  var ghostUrl = null, ghostId = null;
+  function vorherFotos() { return photos.filter(function (p) { return p.blob && p.cats.indexOf(VORHER) >= 0; }); }
+  function hatNachher(id) { return photos.some(function (q) { return q.zu === id; }); }
+  function offenesVorher() { var v = vorherFotos(); for (var i = 0; i < v.length; i++) if (!hatNachher(v[i].id)) return i; return -1; }
+  function blickAktiv() { return variante === 'blick' && jetzt === NACHHER && vorherFotos().length > 0; }
+  function renderGhost() {
+    var g = $('ghost'), v = vorherFotos(), akt = blickAktiv();
+    if (akt) {
+      if (blick.i >= v.length) blick.i = v.length - 1;
+      var p = v[blick.i];
+      if (ghostId !== p.id) { if (ghostUrl) URL.revokeObjectURL(ghostUrl); ghostUrl = URL.createObjectURL(p.blob); ghostId = p.id; g.src = ghostUrl; }
+    }
+    g.hidden = !(akt && blick.auge);
+  }
+
+  // Sprechen: Auslöser halten, Kategorie sagen, loslassen
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var WORTE = [   // je Kategorie Wörter, die man auf der Baustelle sagen würde
+    [/situation|vor ort/g, 'FotoSituationVorOrt'],
+    [/vorher|vor der|schadensstelle|schadenstelle|schaden/g, VORHER],
+    [/beweis|kabelstück|kabel|stück/g, 'FotoBeweisstueck'],
+    [/tiefe|tiefenlage|zollstock|meterstab/g, 'FotoTiefenlage'],
+    [/lageplan|plan|karte|trasse/g, 'FotoLageplan'],
+    [/nachher|danach|repariert|instand|fertig/g, NACHHER],
+    [/abweichung|seitlich/g, 'FotoSeitlicheAbweichung'],
+    [/firm|schild|bagger/g, 'FotoFirmierung'],
+    [/barcode|mast/g, 'FotoBarcode'],
+    [/umfeld|umgebung|übersicht|uebersicht|straße|strasse/g, 'FotoUmfeld']
+  ];
+  // Was zuletzt gesagt wurde, zählt („Vorher … nein, Nachher“)
+  function katAusWort(text) {
+    var s = ' ' + String(text || '').toLowerCase() + ' ', best = null, wo = -1;
+    WORTE.forEach(function (w) {
+      var m; w[0].lastIndex = 0;
+      while ((m = w[0].exec(s))) { if (m.index > wo || (m.index === wo && best === null)) { wo = m.index; best = w[1]; } }
+    });
+    return best;
+  }
+  var hoer = null, druck = null, ohneKlick = false;
+  function hoerStart() {
+    if (!SR) { toast('Sprechen kann dieser Browser nicht', null, true); return; }
+    var r;
+    try { r = new SR(); } catch (e) { toast('Sprechen kann dieser Browser nicht', null, true); return; }
+    r.lang = 'de-DE'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 3;
+    var h = hoer = { rec: r, text: '', cat: null, los: false, fertig: false, erledigt: false, fehler: null };
+    r.onresult = function (e) {
+      var tx = '';
+      for (var i = 0; i < e.results.length; i++) tx += ' ' + e.results[i][0].transcript;
+      h.text = tx;
+      var k = katAusWort(tx);
+      if (!k) for (var j = 0; j < e.results.length && !k; j++) for (var a = 1; a < e.results[j].length && !k; a++) k = katAusWort(e.results[j][a].transcript);
+      if (k && k !== h.cat) { h.cat = k; waehle(k); }
+      renderVariante();
+    };
+    r.onerror = function (ev) { h.fehler = ev && ev.error; };
+    r.onend = function () { h.fertig = true; if (h.los) hoerSchluss(h); };
+    try { r.start(); } catch (e) { hoer = null; toast('Sprechen ließ sich nicht starten', null, true); return; }
+    tick();
+    $('shot-main').classList.add('hoert');
+    renderVariante();
+  }
+  function hoerEnde() {
+    var h = hoer; if (!h || h.los) return;
+    h.los = true;
+    if (h.fertig) { hoerSchluss(h); return; }
+    try { h.rec.stop(); } catch (e) {}
+    setTimeout(function () { hoerSchluss(h); }, 1500);      // falls das Ende nicht gemeldet wird
+  }
+  function hoerSchluss(h) {
+    if (h.erledigt) return;
+    h.erledigt = true;
+    if (hoer === h) hoer = null;
+    $('shot-main').classList.remove('hoert');
+    if (h.cat) shoot(h.cat);
+    else toast(h.fehler === 'not-allowed' || h.fehler === 'service-not-allowed' ? 'Mikrofon nicht erlaubt – kein Foto' : 'Nicht verstanden – kein Foto', null, true);
+    renderVariante();
+  }
+
+  // Der Zusatz oben links: zeigt, was die gewählte Bedienung gerade tut
+  function renderVpill() {
+    var b = $('vpill'), h = '', cls = '';
+    if (variante === 'neigung') {
+      if (neig.erlaubt === false) h = svg(I_UNTEN) + '<span class="t">Neigung nicht verfügbar</span>';
+      else if (!neig.an) h = '<button type="button" class="lbl" data-a="erlauben">' + svg(I_UNTEN) + 'Neigung einschalten</button>';
+      else if (!neig.spur) h = svg(I_UNTEN) + '<span class="t">Neigung wird gelesen</span>';
+      else h = svg(neig.spur === 'unten' ? I_UNTEN : I_VORN) + '<span class="t">' + (neig.spur === 'unten' ? 'Nach unten' : 'Nach vorn') +
+        (neig.manuell ? ' · selbst gewählt' : '') + '</span>';
+    } else if (variante === 'blick' && blickAktiv()) {
+      var v = vorherFotos(), cur = v[Math.min(blick.i, v.length - 1)], fertig = cur && hatNachher(cur.id);
+      h = '<button type="button" data-a="auge" aria-pressed="' + blick.auge + '" aria-label="Vorher-Foto zeigen">' + svg(I_AUGE) + '</button><span class="sep"></span>' +
+        '<button type="button" class="lbl" data-a="weiter" aria-label="Nächstes Vorher-Foto">' + (fertig ? svg(CHECK) : '') +
+        'Wie Vorher ' + (Math.min(blick.i, v.length - 1) + 1) + ' von ' + v.length + (v.length > 1 ? svg(I_WEITER) : '') + '</button>';
+    } else if (variante === 'sprechen') {
+      if (hoer) { cls = 'hoert'; h = svg(I_MIC) + '<span class="t">' + (hoer.cat ? BY[hoer.cat].kurz + ' – loslassen' : 'Hört zu …') + '</span>'; }
+      else h = svg(I_MIC) + '<span class="t">' + (SR ? 'Auslöser halten und sprechen' : 'Sprechen geht hier nicht') + '</span>';
+    }
+    b.classList.toggle('hoert', cls === 'hoert');
+    if (b.innerHTML !== h) b.innerHTML = h;
+    b.hidden = !h;
+  }
+  function renderVariante() {
+    var n = jetzt === NACHHER;
+    if (variante === 'blick' && n && !blick.warNachher) { var o = offenesVorher(); blick.i = o >= 0 ? o : 0; }
+    blick.warNachher = n;
+    renderGhost();
+    renderVpill();
+  }
+  $('vpill').addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-a]'); if (!a) return;
+    var was = a.getAttribute('data-a');
+    if (was === 'erlauben') neigungFragen();
+    else if (was === 'auge') blick.auge = !blick.auge;
+    else if (was === 'weiter') { var v = vorherFotos(); if (v.length) blick.i = (blick.i + 1) % v.length; }
+    renderVariante();
+  });
+
+  function renderVarianten() {
+    var box = $('varianten');
+    if (!box.children.length) VARIANTEN.forEach(function (v) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.dataset.v = v.id; b.innerHTML = svg(v.icon) + v.name;
+      b.addEventListener('click', function () { setVariante(v.id); neigungFragen(); });
+      box.appendChild(b);
+    });
+    Array.prototype.forEach.call(box.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === variante)); });
+    $('v-hint').textContent = VBY[variante].hint;
+  }
+  function setVariante(id) {
+    if (!VBY[id]) return;
+    variante = id; merk('ke_variante', id);
+    if (id === 'neigung') neigungStart(); else neigungStop();
+    blick.warNachher = false;
+    renderVarianten(); render();
+  }
 
   // ---------- Was ist jetzt dran? ----------
   var jetzt = FOLGE[0];       // die Kategorie, die im Band in der Mitte steht
@@ -694,6 +923,7 @@ function sdbExifSchonDa(bytes) {
     t.innerHTML = (last ? '<img alt="" src="' + last.thumbUrl + '">' : '') + '<span class="n">' + photos.length + '</span>';
     t.setAttribute('aria-label', 'Fotos ansehen, ' + fotoWort(photos.length));
     renderBand();
+    renderVariante();
   }
 
   // ---------- Das Band der Kategorien ----------
@@ -714,7 +944,7 @@ function sdbExifSchonDa(bytes) {
           var r = c.getBoundingClientRect(), x = Math.abs(r.left + r.width / 2 - mid);
           if (x < d) { d = x; best = c; }
         });
-        if (best && best.dataset.cat !== jetzt) { jetzt = best.dataset.cat; render(); announce(BY[jetzt].name); }
+        if (best && best.dataset.cat !== jetzt) { neig.manuell = true; jetzt = best.dataset.cat; render(); announce(BY[jetzt].name); }
       }, 140);
     }, { passive: true });
   }
@@ -733,7 +963,7 @@ function sdbExifSchonDa(bytes) {
     var ziel = el.offsetLeft + el.offsetWidth / 2 - box.clientWidth / 2;
     if (weich && box.scrollTo && !reduziert()) box.scrollTo({ left: ziel, behavior: 'smooth' }); else box.scrollLeft = ziel;
   }
-  function waehle(key) { if (!BY[key]) return; jetzt = key; render(); centerBand(true); }
+  function waehle(key, auto) { if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; render(); centerBand(true); }
   // Wischen über das Bild: eine Kategorie weiter oder zurück
   function schritt(d) {
     var i = 0; LISTE.forEach(function (k, n) { if (k.key === jetzt) i = n; });
@@ -744,7 +974,23 @@ function sdbExifSchonDa(bytes) {
   function renderSet() { $('sw-tipp').setAttribute('aria-checked', String(tippBild)); }
   $('sw-tipp').addEventListener('click', function () { tippBild = !tippBild; merk('ke_tipp', tippBild ? 'an' : 'aus'); renderSet(); });
 
-  $('shot-main').addEventListener('click', function () { shoot(jetzt); });
+  $('shot-main').addEventListener('click', function () {
+    if (ohneKlick) { ohneKlick = false; return; }
+    neigungFragen();
+    shoot(jetzt);
+  });
+  $('shot-main').addEventListener('pointerdown', function () {
+    if (variante !== 'sprechen') return;
+    clearTimeout(druck);
+    druck = setTimeout(function () { druck = null; ohneKlick = true; hoerStart(); }, 320);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) {
+    $('shot-main').addEventListener(n, function () {
+      if (druck) { clearTimeout(druck); druck = null; }
+      if (hoer) hoerEnde();
+    });
+  });
+  $('shot-main').addEventListener('contextmenu', function (e) { e.preventDefault(); });
   // Leertaste oder Eingabe lösen aus (Tastatur, manche Funk-Auslöser)
   document.addEventListener('keydown', function (e) {
     if (e.key !== ' ' && e.key !== 'Enter') return;
@@ -790,10 +1036,10 @@ function sdbExifSchonDa(bytes) {
   var zoomCaps = null, zoom = 1, einheit = 1;   // einheit: Zoom-Wert der Kamera, der „1×“ entspricht
   var zoomSoll = 1;           // gewünschter Zoom in „×“, übersteht einen Neustart der Kamera
   var torchOn = false;
-  // Ohne die Kamera mit allen Objektiven: 0,5 = Ultra-Weitwinkel, 1 und 2 = Hauptkamera ohne und mit doppeltem Zoom
-  // (wie „2ד in der iPhone-Kamera; das Tele-Objektiv wird nicht angeboten – Tims Wunsch vom 17.12.2026)
+  // Ohne die Kamera mit allen Objektiven: 0,5 = Ultra-Weitwinkel, 1, 2 und 5 = Hauptkamera mit 1-, 2- und 5-fachem Zoom
+  // (wie „2×“ in der iPhone-Kamera; das Tele-Objektiv wird nicht angeboten – Tims Wunsch vom 17.12.2026)
   var LENS_NAME = { u: 'Ultra-Weitwinkel', w: 'Weitwinkel' };
-  var lensZiel = null;         // Zoom in „ד, der nach einem Objektivwechsel gesetzt werden soll
+  var lensZiel = null;         // Zoom in „×“, der nach einem Objektivwechsel gesetzt werden soll
 
   function stopCamera() {
     if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
@@ -949,7 +1195,7 @@ function sdbExifSchonDa(bytes) {
   function zoomItems() {
     var items = [];
     if (multi) {
-      [0.5, 1, 2].forEach(function (f) {
+      [0.5, 1, 2, 5].forEach(function (f) {
         var z = f * einheit;
         if (z >= zoomCaps.min - 0.001 && z <= zoomCaps.max + 0.001) items.push({ id: 'f' + f, f: f });
       });
@@ -967,8 +1213,10 @@ function sdbExifSchonDa(bytes) {
       if (cams.w) {
         items.push({ id: 'lw', lens: 'w', f: 1, on: activeLens === 'w' && z < 1.96, label: 'Zoom 1-fach',
           text: activeLens === 'w' && z < 1.96 ? fz(z) + '×' : '1' });
-        items.push({ id: 'lw2', lens: 'w', f: 2, on: activeLens === 'w' && z >= 1.96, label: 'Zoom 2-fach',
-          text: activeLens === 'w' && z >= 1.96 ? fz(z) + '×' : '2' });
+        items.push({ id: 'lw2', lens: 'w', f: 2, on: activeLens === 'w' && z >= 1.96 && z < 4.9, label: 'Zoom 2-fach',
+          text: activeLens === 'w' && z >= 1.96 && z < 4.9 ? fz(z) + '×' : '2' });
+        items.push({ id: 'lw5', lens: 'w', f: 5, on: activeLens === 'w' && z >= 4.9, label: 'Zoom 5-fach',
+          text: activeLens === 'w' && z >= 4.9 ? fz(z) + '×' : '5' });
       }
       if (items.length < 2) items = [];
     }
@@ -1030,7 +1278,7 @@ function sdbExifSchonDa(bytes) {
       var r = el.getBoundingClientRect(), m = el.tagName === 'BUTTON' ? 14 : 0;
       if (x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m) nah = true;
     });
-    if (!nah) shoot(jetzt);
+    if (!nah) { neigungFragen(); shoot(jetzt); }
   });
   // Safari: Seite selbst nie zoomen
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
@@ -1211,8 +1459,10 @@ function sdbExifSchonDa(bytes) {
     if (!track || video.readyState < 2 || !video.videoWidth) { toast('Kamera ist noch nicht bereit', null, true); return; }
     if (ortStand === 'aus') startOrt();          // spätestens jetzt, aus einem Tipp heraus
     var p = { id: uid(), cats: [cat], ts: stamp(), src: 'kamera', ready: false, geo: ort, ortOffen: !ort && ortStand === 'sucht' };
+    if (blickAktiv() && blick.auge && cat === NACHHER) { var vv = vorherFotos()[blick.i]; if (vv) p.zu = vv.id; }
     photos.push(p);
     letztes = p.id;
+    if (p.zu) { var nx = offenesVorher(); if (nx >= 0) blick.i = nx; }
     tick();
     var fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     var n = count(cat), k = BY[cat];
@@ -1421,7 +1671,7 @@ function sdbExifSchonDa(bytes) {
     $('done').hidden = false;
     $('ask').hidden = true;
     files = null;
-    renderDone(); renderSet();
+    renderDone(); renderSet(); renderVarianten();
     // Dateien gleich bereitlegen: Safari will navigator.share direkt im Klick
     var list = photos.slice();
     Promise.all(list.map(function (p) { return p.job || Promise.resolve(); })).then(function () {
@@ -1508,13 +1758,14 @@ function sdbExifSchonDa(bytes) {
   buildBand();
   buildChips();
   renderOrt();
+  if (variante === 'neigung') neigungStart();
   render();
   centerBand(false);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   tx('readonly', function (s) { return s.getAll(); }).then(function (all) {
     (all || []).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
       var cs = (r.cats || [r.cat]).filter(function (c) { return BY[c]; });
-      photos.push({ id: r.id, cats: cs.length ? cs : ['ohne'], ts: r.ts, src: r.src, geo: r.geo || null, w: r.w || 0, h: r.h || 0, blob: r.blob, thumb: r.thumb,
+      photos.push({ id: r.id, cats: cs.length ? cs : ['ohne'], zu: r.zu || null, ts: r.ts, src: r.src, geo: r.geo || null, w: r.w || 0, h: r.h || 0, blob: r.blob, thumb: r.thumb,
         thumbUrl: r.thumb ? URL.createObjectURL(r.thumb) : null, ready: true });
     });
     photos.sort(function (a, b) { return a.ts - b.ts; });
