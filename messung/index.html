@@ -11,9 +11,11 @@
 <!-- Leeres Symbol: Der Browser soll nicht einmal nach /favicon.ico fragen. -->
 <link rel="icon" href="data:,">
 <!--
-  Entwurf zum Ausprobieren am iPhone (zweite Fassung, 17.12.2026).
-  Drei Knöpfe über dem Kamerabild: in der Mitte das Foto, das jetzt dran ist, links das nächste der Reihe,
-  rechts alle Kategorien. Ein Tipp = Foto gemacht und zugeordnet. Datum und Ort stehen im Foto.
+  Entwurf zum Ausprobieren am iPhone (dritte Fassung, 17.12.2026).
+  Zwei Bedienungen zum Vergleichen (umschalten im Blatt „Fertig“):
+  „Band“ – alle Kategorien als Band über einem Auslöser, wischen wechselt, Tippen aufs Bild löst aus;
+  „Drei Knöpfe“ – Mitte das Foto, das jetzt dran ist, links das nächste der Reihe, rechts alle Kategorien.
+  Ein Foto kann mehreren Kategorien gehören. Datum und Ort kommen beim Sichern ins Foto.
   Nichts wird hochgeladen. Der offene Auftrag liegt nur in IndexedDB dieses Browsers,
   damit er lange Pausen (Handy gesperrt, Seite geschlossen) übersteht.
   Keine Abhängigkeiten, keine Netzwerk-Anfragen, keine Fremdschriften.
@@ -79,6 +81,12 @@
     padding: 10px calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)); }
   .hud-top > * { pointer-events: auto; }
   .hud-top .grow { flex: 1 1 auto; pointer-events: none; }
+  .slot { display: contents; }
+  /* Standort: Form sagt den Zustand – Punkt = da, gestrichelt = wird gesucht, durchgestrichen = aus */
+  #ort[data-s="aus"], #ort[data-s="verboten"] { color: #fdba74; }
+  #ort[data-s="sucht"] svg { animation: puls 1s ease-in-out infinite alternate; }
+  @keyframes puls { from { opacity: .45; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #ort[data-s="sucht"] svg { animation: none; } }
   .thumb { position: relative; flex: 0 0 auto; width: 50px; height: 50px; border-radius: 13px; overflow: hidden;
     border: 2px solid rgba(255, 255, 255, .9); background: #1e293b; display: grid; place-items: center;
     box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
@@ -105,12 +113,14 @@
     background: linear-gradient(to top, rgba(0, 0, 0, .66) 0%, rgba(0, 0, 0, .42) 58%, rgba(0, 0, 0, 0) 100%); }
   .hud-bottom > * { pointer-events: auto; }
   /* fester Platz, damit beim Auslösen nichts hüpft */
-  .shot-tag { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px;
+  .shot-tag { position: relative; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px;
     background: rgba(0, 0, 0, .62); font-size: 14px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none !important; }
+  .shot-tag::before { content: ""; position: absolute; inset: -7px -4px; }      /* Tippfläche 44 px hoch */
   /* Ausblenden über die Animation selbst, nicht über einen Zeitgeber: hängt nicht, wenn die Seite gerade rechnet */
-  .shot-tag.show { animation: shot 1.1s ease-out forwards; }
-  @keyframes shot { 0% { opacity: 0; transform: translateY(6px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+  .shot-tag.show { animation: shot 3.4s ease-out forwards; pointer-events: auto !important; }
+  @keyframes shot { 0% { opacity: 0; transform: translateY(6px); } 4%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
   .shot-tag svg { color: #86efac; stroke-width: 3; }
+  .shot-tag .edit { margin-left: 4px; padding-left: 9px; border-left: 1px solid rgba(255, 255, 255, .3); color: #bfdbfe; }
 
   .zooms { display: flex; gap: 0; padding: 0 2px; border-radius: 24px; }
   .zoom { min-width: 44px; height: 44px; display: grid; place-items: center; }
@@ -141,6 +151,29 @@
   .shot.more .ring svg { font-size: 25px; stroke-width: 1.9; }
   input[type=file] { display: none; }
 
+  /* ----- Bedienung „Band“: alle Kategorien in der Reihenfolge der Arbeit, die mittlere ist dran ----- */
+  .band { position: relative; align-self: stretch; margin: 0 -10px; display: flex; overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none; scroll-snap-type: x mandatory; touch-action: pan-x; overscroll-behavior-x: contain;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%); }
+  .band::-webkit-scrollbar { display: none; }
+  .band::before, .band::after { content: ""; flex: 0 0 50%; }
+  .bc { flex: 0 0 auto; scroll-snap-align: center; min-height: 44px; display: grid; place-items: center; padding: 0 3px; }
+  .bc > span { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 17px;
+    font-size: 15px; font-weight: 650; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .85); }
+  .bc .cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgba(255, 255, 255, .26);
+    font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; text-shadow: none; font-variant-numeric: tabular-nums; }
+  .bc[aria-pressed="true"] > span { background: #fff; color: #0f172a; font-weight: 750; text-shadow: none; }
+  .bc[aria-pressed="true"] .cnt { background: rgba(15, 23, 42, .14); }
+  .bc.bump .cnt { animation: bump .25s ease-out; }
+  .cell { display: grid; place-items: center; min-width: 96px; height: 78px; justify-self: center; }
+  .cell .thumb { width: 56px; height: 56px; border-radius: 14px; }
+  [data-v="band"] .shots { align-items: center; }
+  [data-v="band"] .shot.main .name { display: none; }
+  /* das aufgenommene Bild fliegt in den Stapel: zeigt, wo es gelandet ist */
+  .fly { position: fixed; z-index: 3; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; border-radius: 4px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .4); }
+
   /* quer: Knöpfe an den rechten Rand */
   @media (orientation: landscape) {
     #video, #freeze { top: 0; height: 100%; object-position: 0 50%; left: env(safe-area-inset-left); width: calc(100% - env(safe-area-inset-left)); }
@@ -155,6 +188,11 @@
     .shot.main .ring { width: 68px; height: 68px; }
     .shot .name { font-size: 12px; line-height: 15px; }
     .shot.main .name { font-size: 13px; }
+    .band { position: absolute; right: 100%; bottom: calc(2px + env(safe-area-inset-bottom)); margin: 0;
+      width: calc(100vw - 100% - env(safe-area-inset-left)); }
+    [data-v="band"] .shot-tag { bottom: calc(52px + env(safe-area-inset-bottom)); }
+    .cell { min-width: 0; height: 58px; }
+    .cell .thumb { width: 50px; height: 50px; }
   }
 
   /* Blatt „Kategorie wählen“ */
@@ -173,7 +211,23 @@
   .cat.c-ohne[aria-pressed="true"] { border-style: solid; }
   .rows .st.none { color: var(--s-muted); font-weight: 600; }
   .rows .st.none i { width: 14px; height: 14px; border: 2px dashed currentColor; border-radius: 50%; }
-  .hint.small { font-size: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .hint.small { font-size: 12px; margin: 12px 0 0; overflow-wrap: anywhere; }
+  .rv-info .rv-meta { flex: 1 0 100%; font-size: 13px; color: var(--s-muted); }
+  /* Einstellungen des Entwurfs im Blatt „Fertig“ */
+  .set { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--s-line); }
+  .set h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; color: var(--s-muted); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 13px; background: var(--s-chip); }
+  .seg button { min-height: 44px; border-radius: 11px; font-size: 15px; font-weight: 600; color: var(--s-ink); }
+  .seg button[aria-pressed="true"] { background: var(--s-accent); color: #fff; }
+  .sw { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 6px; font-size: 15px;
+    color: var(--s-ink); text-align: left; }
+  .sw .lbl { flex: 1; }
+  .sw i { position: relative; flex: 0 0 auto; width: 50px; height: 30px; border-radius: 15px; background: var(--s-line);
+    border: 1px solid var(--s-line); transition: background .15s; }
+  .sw i::after { content: ""; position: absolute; left: 1px; top: 1px; width: 26px; height: 26px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+  .sw[aria-checked="true"] i { background: var(--s-accent); border-color: var(--s-accent); }
+  .sw[aria-checked="true"] i::after { transform: translateX(20px); }
 
   /* ---------- Blätter und Durchsicht (hell/dunkel) ---------- */
   .layer { position: absolute; inset: 0; z-index: 10; color: var(--s-ink); color-scheme: light dark; }
@@ -241,17 +295,18 @@
   .rv-info .tag-ohne { display: inline-flex; align-items: center; gap: 5px; color: var(--s-todo); font-weight: 650; }
   .rv-info .tag-ohne i { width: 12px; height: 12px; border: 2px dashed currentColor; border-radius: 50%; }
   .rv-info .next-ohne { margin-left: auto; }
-  .chips { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--s-bg);
+  .chips { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, auto)); gap: 6px; background: var(--s-bg);
     padding: 6px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
-  .chip { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 8px; border-radius: 12px;
+  .chip { display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 0 6px; border-radius: 12px;
     background: var(--s-chip); color: var(--s-ink); font-size: 14px; font-weight: 600; text-align: left;
     border: 2px solid transparent; }
-  .chip svg { font-size: 19px; color: var(--s-muted); }
+  .chip svg { flex: 0 0 auto; font-size: 16px; color: var(--s-muted); }
   .chip .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip[aria-pressed="true"] { background: var(--s-accent); color: #fff; border-color: var(--s-accent); }
   .chip[aria-pressed="true"] svg { color: #fff; }
   .chip.c-ohne { border-style: dashed; border-color: var(--s-line); }
   .chip.c-ohne[aria-pressed="true"] { border-style: solid; }
+  @media (max-width: 380px) { .chip { font-size: 13px; padding: 0 4px; gap: 3px; } .chips { gap: 5px; } }
 
   .toast { position: absolute; left: 50%; transform: translateX(-50%); z-index: 30;
     bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 4px;
@@ -274,30 +329,36 @@
   </div>
 
   <div class="hud-top">
-    <button class="thumb" id="thumb" type="button" aria-label="Fotos ansehen" hidden></button>
+    <span class="slot" id="top-l"><button class="thumb" id="thumb" type="button" aria-label="Fotos ansehen" hidden></button></span>
     <span class="grow"></span>
+    <button class="round glass" id="ort" type="button" aria-label="Standort" hidden></button>
     <button class="round glass" id="torch" type="button" aria-pressed="false" aria-label="Licht" hidden>
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3l-2 3v12H9V9L7 6V3Z"/><path d="M7 6h10"/><path d="M12 13v2"/></svg>
     </button>
-    <button class="pill glass" id="finish" type="button" aria-label="Auftrag fertig">
+    <span class="slot" id="top-r"><button class="pill glass" id="finish" type="button" aria-label="Auftrag fertig">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
       Fertig
-    </button>
+    </button></span>
   </div>
 
   <div class="hud-bottom">
-    <div class="shot-tag" id="shot-tag" aria-hidden="true"></div>
+    <button class="shot-tag" id="shot-tag" type="button" tabindex="-1" aria-label="Letztes Foto ändern"></button>
     <div class="zooms glass" id="zooms" role="group" aria-label="Zoom" hidden></div>
+    <div class="band" id="band" role="group" aria-label="Kategorie" hidden></div>
     <div class="shots" role="group" aria-label="Auslöser">
       <button class="shot next" id="shot-next" type="button"><span class="ring"></span><span class="name"></span></button>
+      <span class="cell" id="slot-l" hidden></span>
       <button class="shot main" id="shot-main" type="button"><span class="ring"></span><span class="name"></span></button>
       <button class="shot more" id="shot-more" type="button" aria-label="Weitere Kategorien">
         <span class="ring glass"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></span>
         <span class="name">Weitere</span>
       </button>
+      <span class="cell" id="slot-r" hidden></span>
     </div>
   </div>
 </div>
+<!-- Spürbares Ticken beim Auslösen: Safari kennt kein Vibrieren, ein Schalter-Feld tickt aber beim Umlegen -->
+<input class="sr" type="checkbox" switch id="hap" tabindex="-1" aria-hidden="true"><label class="sr" for="hap" id="hap-l" aria-hidden="true"></label>
 
 <!-- Durchsicht -->
 <div class="layer" id="review" hidden role="dialog" aria-modal="true" aria-labelledby="rv-title">
@@ -334,7 +395,6 @@
     <div class="sum" id="done-sum"></div>
     <ul class="rows" id="done-rows"></ul>
     <p class="hint" id="done-hint"></p>
-    <p class="hint small" id="done-cam"></p>
     <button class="btn primary" id="save" type="button"></button>
     <button class="btn second" id="close-job" type="button">Auftrag abschließen</button>
     <div class="ask" id="ask" hidden>
@@ -345,7 +405,21 @@
         <button class="btn primary" id="ask-yes" type="button">Abschließen</button>
       </div>
     </div>
+    <button class="btn plain" id="gallery" type="button">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 14-3.5-3.5L6 18"/><path d="M20 8v6"/><path d="M17 11h6"/></svg>
+      Aus Galerie hinzufügen
+    </button>
+    <input type="file" id="file" accept="image/*" multiple>
     <button class="btn plain" id="done-back" type="button">Weiter fotografieren</button>
+    <div class="set">
+      <h3>Bedienung im Entwurf</h3>
+      <div class="seg" role="group" aria-label="Bedienung">
+        <button type="button" id="v-band" aria-pressed="false">Band</button>
+        <button type="button" id="v-knoepfe" aria-pressed="false">Drei Knöpfe</button>
+      </div>
+      <button class="sw" type="button" id="sw-tipp" role="switch" aria-checked="true"><span class="lbl">Tippen aufs Bild löst aus</span><i aria-hidden="true"></i></button>
+    </div>
+    <p class="hint small" id="done-cam"></p>
   </div>
 </div>
 
@@ -359,11 +433,6 @@
       <button class="x" id="cats-close" type="button" aria-label="Schließen"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span></button>
     </div>
     <div class="cats" id="cat-list" role="group" aria-label="Kategorie"></div>
-    <button class="btn second" id="gallery" type="button">
-      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 14-3.5-3.5L6 18"/><path d="M20 8v6"/><path d="M17 11h6"/></svg>
-      Aus Galerie hinzufügen
-    </button>
-    <input type="file" id="file" accept="image/*" multiple>
   </div>
 </div>
 
@@ -652,16 +721,23 @@ function sdbExifSchonDa(bytes) {
     });
   }
   function save(p) {
-    return tx('readwrite', function (s) { s.put({ id: p.id, cat: p.cat, ts: p.ts, src: p.src, geo: p.geo || null, blob: p.blob, thumb: p.thumb }); });
+    return tx('readwrite', function (s) { s.put({ id: p.id, cat: p.cats[0], cats: p.cats, ts: p.ts, src: p.src, geo: p.geo || null, w: p.w || 0, h: p.h || 0, blob: p.blob, thumb: p.thumb }); });
   }
   function drop(id) { return tx('readwrite', function (s) { s.delete(id); }); }
 
   // ---------- Zustand ----------
-  var photos = [];        // { id, cat, ts, src, geo, blob, thumb, thumbUrl, ready, job }
+  var photos = [];        // { id, cats[], ts, src, geo, w, h, blob, thumb, thumbUrl, ready, job }
   var shared = false;     // Auftrag schon über „In Fotos sichern“ weitergegeben
 
-  function count(cat) { var n = 0; photos.forEach(function (p) { if (p.cat === cat) n++; }); return n; }
-  function ohneListe() { return photos.filter(function (p) { return p.cat === 'ohne'; }); }
+  function count(cat) { var n = 0; photos.forEach(function (p) { if (p.cats.indexOf(cat) >= 0) n++; }); return n; }
+  function ohneListe() { return photos.filter(function (p) { return p.cats[0] === 'ohne'; }); }
+  function katNamen(p, ausfuehrlich) { return p.cats.map(function (c) { return ausfuehrlich ? lang(BY[c]) : BY[c].kurz; }).join(' + '); }
+  function reduziert() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+
+  // ---------- Einstellungen des Entwurfs (nur auf diesem Handy) ----------
+  function merk(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
+  var variante = merk('ke_variante') === 'knoepfe' ? 'knoepfe' : 'band';
+  var tippBild = merk('ke_tipp') !== 'aus';
 
   // ---------- Was ist jetzt dran? ----------
   var jetzt = FOLGE[0];       // Kategorie des mittleren Auslösers
@@ -699,8 +775,74 @@ function sdbExifSchonDa(bytes) {
     t.hidden = !photos.length;
     t.innerHTML = (last ? '<img alt="" src="' + last.thumbUrl + '">' : '') + '<span class="n">' + photos.length + '</span>';
     t.setAttribute('aria-label', 'Fotos ansehen, ' + fotoWort(photos.length));
+    renderBand();
     if (!$('cats').hidden) renderCats();
   }
+
+  // ---------- Bedienung „Band“ ----------
+  function buildBand() {
+    var box = $('band'), warte = null;
+    LISTE.forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'bc'; b.dataset.cat = k.key;
+      b.addEventListener('click', function () { waehle(k.key); });
+      box.appendChild(b);
+    });
+    // Wie in der iPhone-Kamera: Was nach dem Rollen in der Mitte steht, ist gewählt
+    box.addEventListener('scroll', function () {
+      clearTimeout(warte);
+      warte = setTimeout(function () {
+        var mid = box.getBoundingClientRect().left + box.clientWidth / 2, best = null, d = 1e9;
+        Array.prototype.forEach.call(box.children, function (c) {
+          var r = c.getBoundingClientRect(), x = Math.abs(r.left + r.width / 2 - mid);
+          if (x < d) { d = x; best = c; }
+        });
+        if (best && best.dataset.cat !== jetzt) { jetzt = best.dataset.cat; render(); announce(BY[jetzt].name); }
+      }, 140);
+    }, { passive: true });
+  }
+  function renderBand() {
+    Array.prototype.forEach.call($('band').children, function (b) {
+      var k = BY[b.dataset.cat], n = count(k.key);
+      var h = '<span>' + k.kurz + (n ? '<span class="cnt">' + n + '</span>' : '') + '</span>';
+      if (b.innerHTML !== h) b.innerHTML = h;
+      b.setAttribute('aria-pressed', String(k.key === jetzt));
+      b.setAttribute('aria-label', k.name + ', ' + fotoWort(n));
+    });
+  }
+  function centerBand(weich) {
+    var box = $('band'), el = box.querySelector('.bc[data-cat="' + jetzt + '"]');
+    if (!el || box.hidden) return;
+    var ziel = el.offsetLeft + el.offsetWidth / 2 - box.clientWidth / 2;
+    if (weich && box.scrollTo && !reduziert()) box.scrollTo({ left: ziel, behavior: 'smooth' }); else box.scrollLeft = ziel;
+  }
+  function waehle(key) { if (!BY[key]) return; jetzt = key; render(); centerBand(true); }
+  // Wischen über das Bild: eine Kategorie weiter oder zurück
+  function schritt(d) {
+    var i = 0; LISTE.forEach(function (k, n) { if (k.key === jetzt) i = n; });
+    var j = Math.max(0, Math.min(LISTE.length - 1, i + d));
+    if (j !== i) { waehle(LISTE[j].key); announce(LISTE[j].name); }
+  }
+
+  function applyVariante() {
+    var b = variante === 'band';
+    document.documentElement.setAttribute('data-v', variante);
+    $(b ? 'slot-l' : 'top-l').appendChild($('thumb'));
+    $(b ? 'slot-r' : 'top-r').appendChild($('finish'));
+    $('slot-l').hidden = $('slot-r').hidden = !b;
+    $('shot-next').hidden = $('shot-more').hidden = b;
+    $('band').hidden = !b;
+    render();
+    centerBand(false);
+  }
+  function renderSet() {
+    $('v-band').setAttribute('aria-pressed', String(variante === 'band'));
+    $('v-knoepfe').setAttribute('aria-pressed', String(variante === 'knoepfe'));
+    $('sw-tipp').setAttribute('aria-checked', String(tippBild));
+  }
+  $('v-band').addEventListener('click', function () { variante = 'band'; merk('ke_variante', variante); applyVariante(); renderSet(); });
+  $('v-knoepfe').addEventListener('click', function () { variante = 'knoepfe'; merk('ke_variante', variante); applyVariante(); renderSet(); });
+  $('sw-tipp').addEventListener('click', function () { tippBild = !tippBild; merk('ke_tipp', tippBild ? 'an' : 'aus'); renderSet(); });
 
   // ---------- Kategorie wählen ----------
   function buildCats() {
@@ -733,14 +875,29 @@ function sdbExifSchonDa(bytes) {
     var k = danach(); if (!k) return;
     jetzt = k; shoot(k);
   });
+  // Leertaste oder Eingabe lösen aus (Tastatur, manche Funk-Auslöser)
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    // ein Knopf, der gerade den Fokus hat, löst selbst aus; der verborgene Ticken-Schalter zählt nicht
+    if (e.target && e.target.closest && e.target.closest('button, a, select, textarea, input:not(#hap)')) return;
+    if (!$('review').hidden || !$('done').hidden || !$('cats').hidden) return;
+    e.preventDefault(); shoot(jetzt);
+  });
 
   function announce(text) { $('live').textContent = ''; setTimeout(function () { $('live').textContent = text; }, 30); }
 
   function shotTag(text) {
     var el = $('shot-tag');
-    el.innerHTML = svg(CHECK) + '<span>' + text + '</span>';
+    el.innerHTML = svg(CHECK) + '<span>' + text + '</span><span class="edit">Ändern</span>';
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
+  // Die Bestätigung ist ein paar Sekunden antippbar: öffnet das eben gemachte Foto (weitere Kategorie, löschen)
+  var letztes = null;
+  $('shot-tag').addEventListener('animationend', function () { this.classList.remove('show'); });
+  $('shot-tag').addEventListener('click', function () {
+    this.classList.remove('show');
+    for (var i = photos.length - 1; i >= 0; i--) if (photos[i].id === letztes) { openReview(i); return; }
+  });
 
   var toastTimer = null;
   function toast(text, undo, top) {
@@ -967,14 +1124,37 @@ function sdbExifSchonDa(bytes) {
 
   // Zoom mit zwei Fingern, überall auf dem Bild
   var stage = $('app');
+  var wisch = null, wischZeit = 0;
+  function aufBild(el) { return el === video || el === stage; }
   stage.addEventListener('touchstart', function (e) {
-    if (e.touches.length === 2) { e.preventDefault(); zoomAnim++; if (zoomCaps) pinch = { d: dist(e.touches), z: zoom }; }
+    if (e.touches.length === 2) { e.preventDefault(); zoomAnim++; wisch = null; wischZeit = Date.now(); if (zoomCaps) pinch = { d: dist(e.touches), z: zoom }; }
+    else if (e.touches.length === 1 && aufBild(e.target)) wisch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   }, { passive: false });
   stage.addEventListener('touchmove', function (e) {
     if (e.touches.length >= 2) e.preventDefault();
     if (pinch && e.touches.length === 2) setZoom(pinch.z * dist(e.touches) / pinch.d);
   }, { passive: false });
-  stage.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
+  stage.addEventListener('touchend', function (e) {
+    if (e.touches.length < 2) { if (pinch) wischZeit = Date.now(); pinch = null; }
+    if (wisch && !e.touches.length && e.changedTouches.length) {
+      var dx = e.changedTouches[0].clientX - wisch.x, dy = e.changedTouches[0].clientY - wisch.y;
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) wischZeit = Date.now();          // das war kein Tipp
+      if (variante === 'band' && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) schritt(dx < 0 ? 1 : -1);
+    }
+    wisch = null;
+  });
+  // Tippen aufs Bild löst aus – die ganze Fläche ist der Auslöser (abschaltbar im Blatt „Fertig“)
+  stage.addEventListener('click', function (e) {
+    if (!tippBild || !aufBild(e.target) || Date.now() - wischZeit < 450) return;
+    // nicht im Bereich der Knöpfe: Wer einen Knopf knapp verfehlt, soll kein Foto auslösen
+    var x = e.clientX, y = e.clientY, nah = false;
+    Array.prototype.forEach.call(document.querySelectorAll('.hud-top, .hud-bottom, #app button'), function (el) {
+      if (nah || !el.offsetParent) return;
+      var r = el.getBoundingClientRect(), m = el.tagName === 'BUTTON' ? 14 : 0;
+      if (x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m) nah = true;
+    });
+    if (!nah) shoot(jetzt);
+  });
   // Safari: Seite selbst nie zoomen
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
@@ -993,24 +1173,52 @@ function sdbExifSchonDa(bytes) {
 
   // ---------- Ort ----------
   // Nur solange die Seite offen ist. Der Ort steht danach im Foto (EXIF) und verlässt das Handy nicht.
+  // ortStand: fehlt (Browser kann es nicht) · aus · sucht · an · verboten
   var ort = null, ortStand = navigator.geolocation ? 'aus' : 'fehlt', ortWatch = null;
+  var PIN = 'M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z';
+  function renderOrt() {
+    var b = $('ort'), s = ortStand;
+    b.hidden = s === 'fehlt';
+    b.dataset.s = s;
+    b.innerHTML = svg(s === 'an' ? '<path d="' + PIN + '"/><circle cx="12" cy="10.5" r="2.2"/>'
+      : s === 'sucht' ? '<path d="' + PIN + '" stroke-dasharray="2.6 2.6"/>'
+      : '<path d="' + PIN + '"/><path d="M4 3.5l16 17"/>');
+    b.setAttribute('aria-label', s === 'an' ? 'Standort: kommt ins Foto' : s === 'sucht' ? 'Standort wird gesucht'
+      : s === 'verboten' ? 'Standort nicht erlaubt' : 'Standort aus, antippen zum Einschalten');
+  }
   function startOrt() {
     if (!navigator.geolocation || ortWatch != null || ortStand === 'verboten') return;
+    ortStand = 'sucht'; renderOrt();
     ortWatch = navigator.geolocation.watchPosition(function (pos) {
       var c = pos.coords;
       ort = { lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy };
-      ortStand = 'an';
+      ortStand = 'an'; renderOrt();
+      // Fotos, die kurz vor dem ersten Standort entstanden sind, bekommen ihn nachgetragen
+      var nun = Date.now();
+      photos.forEach(function (p) {
+        if (!p.ortOffen) return;
+        p.ortOffen = false;
+        if (!p.geo && nun - p.ts < 300000) { p.geo = ort; if (p.ready) save(p); }
+      });
     }, function (e) {
       if (!e || e.code !== 1) return;                 // nur „nicht erlaubt“ ist endgültig
       var neu = ortStand !== 'verboten';
-      ortStand = 'verboten'; stopOrt();
+      stopOrt(); ortStand = 'verboten'; renderOrt();
       if (neu) toast('Ohne Standort: Im Foto steht nur das Datum', null, true);
     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
   }
   function stopOrt() {
     if (ortWatch != null) { navigator.geolocation.clearWatch(ortWatch); ortWatch = null; }
     ort = null;
+    photos.forEach(function (p) { p.ortOffen = false; });    // nach einer Pause nichts mehr nachtragen
+    if (ortStand !== 'verboten' && ortStand !== 'fehlt') ortStand = 'aus';
+    renderOrt();
   }
+  $('ort').addEventListener('click', function () {
+    if (ortStand === 'an' && ort) toast('Ort kommt ins Foto' + (ort.acc ? ', auf ' + Math.round(ort.acc) + ' m genau' : ''), null, true);
+    else if (ortStand === 'verboten') toast('Standort ist nicht erlaubt. Seite neu laden und „Erlauben“ wählen. Kommt keine Frage: Einstellungen › Datenschutz › Ortungsdienste › Safari-Websites.', null, true);
+    else { startOrt(); toast('Standort wird gesucht', null, true); }
+  });
 
   // Kommt die Seite zurück (entsperrt, Tab gewechselt), startet die Kamera neu
   document.addEventListener('visibilitychange', function () {
@@ -1034,13 +1242,56 @@ function sdbExifSchonDa(bytes) {
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return toBlob(c, 0.72);
   }
-  // Datum und Ort ins Foto schreiben: Ein Bild aus der Seite hat sonst keins von beiden
-  function mitExif(blob, p, w, h) {
-    if (!p || typeof sdbExifEinfuegen !== 'function' || !blob || blob.type !== 'image/jpeg' || !blob.arrayBuffer) return Promise.resolve(blob);
+  // Datum und Ort ins Foto schreiben: Ein Bild aus der Seite hat sonst keins von beiden.
+  // Das geschieht erst beim Sichern – so zählt auch ein Standort, der kurz nach dem Auslösen ankam.
+  // Wo im JPEG die EXIF-Angaben liegen, wie das Bild gedreht ist (1 = aufrecht, 0 = unlesbar) und ob ein Ort
+  // darin steht. null: kein JPEG oder keine EXIF-Angaben.
+  function exifLage(u) {
+    if (u.length < 4 || u[0] !== 0xFF || u[1] !== 0xD8) return null;
+    var i = 2;
+    while (i + 4 <= u.length && u[i] === 0xFF) {
+      var m = u[i + 1];
+      if (m === 0xDA || m === 0xD9) break;
+      var len = (u[i + 2] << 8) | u[i + 3];
+      if (len < 2 || i + 2 + len > u.length) break;
+      if (m === 0xE1 && len >= 16 && u[i + 4] === 0x45 && u[i + 5] === 0x78 && u[i + 6] === 0x69 && u[i + 7] === 0x66 && !u[i + 8] && !u[i + 9]) {
+        var t = i + 10, bis = i + 2 + len, r = { von: i, bis: bis, orient: 0, hatOrt: false };
+        var le = u[t] === 0x49 && u[t + 1] === 0x49, be = u[t] === 0x4D && u[t + 1] === 0x4D;
+        if (!le && !be) return r;
+        var r16 = function (o) { return le ? u[o] | (u[o + 1] << 8) : (u[o] << 8) | u[o + 1]; };
+        var r32 = function (o) { return (le ? u[o] | (u[o + 1] << 8) | (u[o + 2] << 16) | (u[o + 3] << 24) : (u[o] << 24) | (u[o + 1] << 16) | (u[o + 2] << 8) | u[o + 3]) >>> 0; };
+        var ifd = t + r32(t + 4);
+        if (ifd + 2 > bis) return r;
+        var n = r16(ifd), orient = 1;
+        for (var k = 0; k < n; k++) {
+          var e = ifd + 2 + k * 12;
+          if (e + 12 > bis) return r;
+          if (r16(e) === 0x0112) orient = r16(e + 8);
+          if (r16(e) === 0x8825) r.hatOrt = true;
+        }
+        r.orient = orient;
+        return r;
+      }
+      i += 2 + len;
+    }
+    return null;
+  }
+  function mitExif(p) {
+    var blob = p.blob;
+    if (p.src !== 'kamera' || typeof sdbExifEinfuegen !== 'function' || blob.type !== 'image/jpeg' || !blob.arrayBuffer) return Promise.resolve(blob);
     return blob.arrayBuffer().then(function (buf) {
       var g = p.geo || {}, num = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; };
-      var aus = sdbExifEinfuegen(new Uint8Array(buf), { date: new Date(p.ts), lat: num(g.lat), lon: num(g.lon),
-        alt: num(g.alt), acc: num(g.acc), width: w, height: h });
+      var u = new Uint8Array(buf), l = exifLage(u);
+      if (l) {
+        // Das Foto bringt eigene Angaben mit (Lageplan in voller Größe). Sie werden nur ersetzt, wenn darin
+        // kein Ort steht und das Bild nicht gedreht gespeichert ist – sonst bleibt die Datei, wie sie ist.
+        if (l.orient !== 1 || l.hatOrt || num(g.lat) === null) return blob;
+        var ohne = new Uint8Array(u.length - (l.bis - l.von));
+        ohne.set(u.subarray(0, l.von)); ohne.set(u.subarray(l.bis), l.von);
+        u = ohne;
+      }
+      var aus = sdbExifEinfuegen(u, { date: new Date(p.ts), lat: num(g.lat), lon: num(g.lon),
+        alt: num(g.alt), acc: num(g.acc), width: p.w || 0, height: p.h || 0 });
       return new Blob([aus], { type: 'image/jpeg' });
     }).catch(function () { return blob; });
   }
@@ -1057,7 +1308,7 @@ function sdbExifSchonDa(bytes) {
     c.getContext('2d').drawImage(video, 0, 0);
     return c;
   }
-  function encodeFrame(src, p) {
+  function encodeFrame(src) {
     var w = src.width, h = src.height;
     big.width = w; big.height = h;
     big.getContext('2d').drawImage(src, 0, 0);
@@ -1065,43 +1316,47 @@ function sdbExifSchonDa(bytes) {
       return thumbFrom(src, w, h).then(function (thumb) {
         if (src.close) src.close();
         big.width = big.height = 1;
-        return mitExif(blob, p, w, h).then(function (fertig) { return { blob: fertig, thumb: thumb }; });
+        return { blob: blob, thumb: thumb, w: w, h: h };
       });
     });
   }
-  function encodeBlob(blob, p) {
+  function encodeBlob(blob) {
     return createImageBitmap(blob).then(function (bmp) {
       var w = bmp.width, h = bmp.height;
       return thumbFrom(bmp, w, h).then(function (thumb) {
         bmp.close && bmp.close();
-        return mitExif(blob, p, w, h).then(function (fertig) { return { blob: fertig, thumb: thumb }; });
+        return { blob: blob, thumb: thumb, w: w, h: h };
       });
     });
   }
 
   function shoot(cat) {
     if (!track || video.readyState < 2 || !video.videoWidth) { toast('Kamera ist noch nicht bereit', null, true); return; }
-    var p = { id: uid(), cat: cat, ts: stamp(), src: 'kamera', ready: false, geo: ort };
+    if (ortStand === 'aus') startOrt();          // spätestens jetzt, aus einem Tipp heraus
+    var p = { id: uid(), cats: [cat], ts: stamp(), src: 'kamera', ready: false, geo: ort, ortOffen: !ort && ortStand === 'sucht' };
     photos.push(p);
+    letztes = p.id;
+    tick();
     var fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     var n = count(cat), k = BY[cat];
     shotTag(k.kurz + (n > 1 ? ' · ' + n : ''));
     announce(k.kurz + ' aufgenommen, ' + fotoWort(n));
     render();
+    flieg(cat);
 
     var grab;
     if (cat === 'FotoLageplan' && window.ImageCapture) {
       // Lageplan: volle Auflösung über takePhoto, sonst Videobild
       var t = track;
-      grab = new ImageCapture(t).takePhoto().then(function (b) { return enqueue(function () { return encodeBlob(b, p); }); },
-        function () { return frameNow().then(function (f) { return enqueue(function () { return encodeFrame(f, p); }); }); });
+      grab = new ImageCapture(t).takePhoto().then(function (b) { return enqueue(function () { return encodeBlob(b); }); },
+        function () { return frameNow().then(function (f) { return enqueue(function () { return encodeFrame(f); }); }); });
     } else {
-      grab = frameNow().then(function (f) { return enqueue(function () { return encodeFrame(f, p); }); });
+      grab = frameNow().then(function (f) { return enqueue(function () { return encodeFrame(f); }); });
     }
     p.job = grab.then(function (r) {
       if (photos.indexOf(p) < 0) return;           // schon gelöscht
-      p.blob = r.blob; p.thumb = r.thumb; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true;
-      render(); bump();
+      p.blob = r.blob; p.thumb = r.thumb; p.w = r.w; p.h = r.h; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true;
+      render();
       if (!$('review').hidden) renderReview();
       return save(p);
     }).catch(function () {
@@ -1109,7 +1364,33 @@ function sdbExifSchonDa(bytes) {
       render(); toast('Foto ging nicht, noch einmal', null, true);
     });
   }
-  function bump() { var t = $('thumb'); t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump'); }
+  function bump(el) { if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  function tick() { try { $('hap-l').click(); } catch (e) {} }
+  // Wo das Kamerabild gerade wirklich liegt (object-fit: contain, oben bzw. links angeschlagen)
+  function bildRect() {
+    var r = video.getBoundingClientRect(), a = video.videoWidth / video.videoHeight, w = r.width, h = w / a;
+    if (h > r.height) { h = r.height; w = h * a; }
+    var quer = !!(window.matchMedia && window.matchMedia('(orientation: landscape)').matches);
+    return { left: quer ? r.left : r.left + (r.width - w) / 2, top: quer ? r.top + (r.height - h) / 2 : r.top, width: w, height: h };
+  }
+  // Das Bild des Augenblicks fliegt in den Stapel; ohne Bewegung (Einstellung des Handys) zuckt nur die Zahl
+  function flieg(cat) {
+    var t = $('thumb');
+    bump($('band').querySelector('.bc[data-cat="' + cat + '"]'));
+    if (reduziert() || !document.body.animate || t.hidden || !t.offsetParent) { bump(t); return; }
+    var c = document.createElement('canvas'), s = 200 / Math.max(video.videoWidth, video.videoHeight);
+    c.width = Math.round(video.videoWidth * s); c.height = Math.round(video.videoHeight * s);
+    try { c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); } catch (e) { bump(t); return; }
+    var von = bildRect(), zu = t.getBoundingClientRect();
+    c.className = 'fly'; c.style.width = von.width + 'px'; c.style.height = von.height + 'px';
+    document.body.appendChild(c);
+    var a = c.animate([
+      { transform: 'translate(' + von.left + 'px,' + von.top + 'px) scale(1)', opacity: .95 },
+      { transform: 'translate(' + zu.left + 'px,' + zu.top + 'px) scale(' + (zu.width / von.width) + ',' + (zu.height / von.height) + ')', opacity: .7 }
+    ], { duration: 340, easing: 'cubic-bezier(.4,0,.2,1)' });
+    var weg = function () { if (c.parentNode) c.parentNode.removeChild(c); bump(t); };
+    a.onfinish = weg; a.oncancel = weg; setTimeout(weg, 600);
+  }
 
   // ---------- Aus der Galerie ----------
   $('gallery').addEventListener('click', function () { $('file').click(); });
@@ -1117,18 +1398,20 @@ function sdbExifSchonDa(bytes) {
     var files = Array.prototype.slice.call(this.files || []);
     this.value = '';
     if (!files.length) return;
-    closeCats();
+    closeDone();
+    var erstes = photos.length;
     var jobs = files.map(function (f, i) {
-      var p = { id: uid(), cat: 'ohne', ts: stamp(), src: 'galerie', ready: false };
+      var p = { id: uid(), cats: ['ohne'], ts: stamp(), src: 'galerie', ready: false };
       photos.push(p);
       return enqueue(function () { return encodeBlob(f); }).then(function (r) {
-        p.blob = r.blob; p.thumb = r.thumb; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true; render();
+        p.blob = r.blob; p.thumb = r.thumb; p.w = r.w; p.h = r.h; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true; render();
         return save(p);
       }).catch(function () { var j = photos.indexOf(p); if (j >= 0) photos.splice(j, 1); render(); });
     });
     render();
     Promise.all(jobs).then(function () {
-      toast(files.length === 1 ? '1 Foto ohne Zuordnung dazu' : files.length + ' Fotos ohne Zuordnung dazu', null, true);
+      if (photos.length > erstes) openReview(erstes);     // gleich zuordnen
+      toast(files.length === 1 ? '1 Foto dazu: Kategorie antippen' : files.length + ' Fotos dazu: Kategorie antippen', null, true);
     });
   });
 
@@ -1146,7 +1429,7 @@ function sdbExifSchonDa(bytes) {
   }
   function buildChips() {
     var box = $('chips');
-    KATS.concat([OHNE]).forEach(function (k) {
+    LISTE.forEach(function (k) {                    // Reihenfolge wie im Band
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip' + (k.key === 'ohne' ? ' c-ohne' : ''); b.dataset.cat = k.key;
       b.innerHTML = svg(k.icon) + '<span class="lbl">' + k.kurz + '</span>';
@@ -1164,22 +1447,28 @@ function sdbExifSchonDa(bytes) {
     $('rv-next').disabled = !has || cur >= photos.length - 1;
     if (bigUrl) { URL.revokeObjectURL(bigUrl); bigUrl = null; }
     var pic = $('rv-pic');
-    if (has && p.blob) { bigUrl = URL.createObjectURL(p.blob); pic.src = bigUrl; pic.hidden = false; pic.alt = BY[p.cat].name; }
+    if (has && p.blob) { bigUrl = URL.createObjectURL(p.blob); pic.src = bigUrl; pic.hidden = false; pic.alt = katNamen(p, true); }
     else if (has && p.thumbUrl) { pic.src = p.thumbUrl; pic.hidden = false; }
     else { pic.removeAttribute('src'); pic.hidden = true; }
 
     var info = $('rv-info'), rest = ohneListe().length;
     if (!has) info.innerHTML = '<span>Noch keine Fotos im Auftrag.</span>';
-    else if (p.cat === 'ohne') info.innerHTML = '<span class="tag-ohne"><i></i>Ohne Zuordnung</span><span>· Kategorie antippen</span>';
-    else info.innerHTML = '<b>' + BY[p.cat].name + '</b>';
-    if (has && rest && p.cat !== 'ohne') {
+    else if (p.cats[0] === 'ohne') info.innerHTML = '<span class="tag-ohne"><i></i>Ohne Zuordnung</span><span>· Kategorie antippen</span>';
+    else info.innerHTML = '<b>' + katNamen(p, true) + '</b>';
+    if (has && rest && p.cats[0] !== 'ohne') {
       var nb = document.createElement('button');
       nb.type = 'button'; nb.className = 'hbtn next-ohne'; nb.textContent = rest + ' ohne Zuordnung ›';
       nb.addEventListener('click', function () { goNextOhne(); });
       info.appendChild(nb);
     }
+    if (has) {
+      var meta = document.createElement('span');
+      meta.className = 'rv-meta';
+      meta.textContent = zeit(p.ts) + (p.src !== 'kamera' ? ', aus der Galerie' : p.geo ? ', mit Ort' : ', ohne Ort') + '. Mehrere Kategorien wählbar.';
+      info.appendChild(meta);
+    }
     Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (b) {
-      var on = has && b.dataset.cat === p.cat;
+      var on = has && p.cats.indexOf(b.dataset.cat) >= 0;
       b.setAttribute('aria-pressed', String(on));
       b.disabled = !has;
       var k = BY[b.dataset.cat];
@@ -1189,20 +1478,26 @@ function sdbExifSchonDa(bytes) {
   function goNextOhne() {
     for (var s = 1; s <= photos.length; s++) {
       var j = (cur + s) % photos.length;
-      if (photos[j].cat === 'ohne') { cur = j; renderReview(); return true; }
+      if (photos[j].cats[0] === 'ohne') { cur = j; renderReview(); return true; }
     }
     return false;
   }
+  function zeit(ts) {
+    var d = new Date(ts), z = function (n) { return String(n).padStart(2, '0'); };
+    return z(d.getDate()) + '.' + z(d.getMonth() + 1) + '.' + z(d.getFullYear() % 100) + ', ' + z(d.getHours()) + ':' + z(d.getMinutes());
+  }
+  // Antippen schaltet eine Kategorie an oder aus: Ein Foto darf mehreren gehören
   function assign(cat) {
-    var p = photos[cur]; if (!p || p.cat === cat) return;
-    var war = p.cat;
-    p.cat = cat;
+    var p = photos[cur]; if (!p) return;
+    var i = p.cats.indexOf(cat);
+    if (cat === 'ohne') p.cats = ['ohne'];
+    else if (i >= 0) { p.cats.splice(i, 1); if (!p.cats.length) p.cats = ['ohne']; }
+    else { p.cats = p.cats.filter(function (c) { return c !== 'ohne'; }); p.cats.push(cat); }
+    var platz = function (c) { for (var n = 0; n < LISTE.length; n++) if (LISTE[n].key === c) return n; return 99; };
+    p.cats.sort(function (x, y) { return platz(x) - platz(y); });
     if (p.ready) save(p);
-    render();
-    announce(BY[cat].kurz + ' zugeordnet');
-    if (war === 'ohne' && cat !== 'ohne') {
-      if (!goNextOhne()) { renderReview(); toast('Alle Fotos zugeordnet'); }
-    } else renderReview();
+    render(); renderReview();
+    announce(katNamen(p, true));
   }
   function del() {
     var p = photos[cur]; if (!p) return;
@@ -1239,7 +1534,7 @@ function sdbExifSchonDa(bytes) {
   // ---------- Auftrag fertig ----------
   var files = null;
   function dateiName(p, i) {
-    var k = BY[p.cat].kurz.replace(/ü/g, 'ue').replace(/\s+/g, '-');
+    var k = p.cats.map(function (c) { return BY[c].kurz; }).join('+').replace(/ü/g, 'ue').replace(/\s+/g, '-');
     var t = (p.blob && p.blob.type) || 'image/jpeg';
     var ext = /png/.test(t) ? '.png' : /heic|heif/.test(t) ? '.heic' : '.jpg';
     return String(i + 1).padStart(2, '0') + '_' + k + ext;
@@ -1249,14 +1544,16 @@ function sdbExifSchonDa(bytes) {
     $('done').hidden = false;
     $('ask').hidden = true;
     files = null;
-    renderDone();
+    renderDone(); renderSet();
     // Dateien gleich bereitlegen: Safari will navigator.share direkt im Klick
     var list = photos.slice();
     Promise.all(list.map(function (p) { return p.job || Promise.resolve(); })).then(function () {
+      return Promise.all(photos.filter(function (p) { return p.blob; }).map(function (p, i) {
+        return mitExif(p).then(function (b) { return new File([b], dateiName(p, i), { type: b.type || 'image/jpeg', lastModified: p.ts }); });
+      }));
+    }).then(function (liste) {
       if ($('done').hidden) return;
-      files = photos.filter(function (p) { return p.blob; }).map(function (p, i) {
-        return new File([p.blob], dateiName(p, i), { type: p.blob.type || 'image/jpeg', lastModified: p.ts });
-      });
+      files = liste;
       renderDone();
     });
   }
@@ -1278,8 +1575,8 @@ function sdbExifSchonDa(bytes) {
     var kam = photos.filter(function (p) { return p.src === 'kamera'; });
     var mitOrt = kam.filter(function (p) { return p.geo && typeof p.geo.lat === 'number'; }).length, hint = '';
     if (kam.length) {
-      if (mitOrt === kam.length) hint = 'Datum und Ort stehen im Foto.';
-      else if (!mitOrt) hint = ortStand === 'verboten' ? 'Standort nicht erlaubt: Im Foto steht nur das Datum.' : 'Ohne Ort: Im Foto steht nur das Datum.';
+      if (mitOrt === kam.length) hint = 'Datum und Ort kommen beim Sichern ins Foto.';
+      else if (!mitOrt) hint = ortStand === 'verboten' ? 'Standort nicht erlaubt: Ins Foto kommt nur das Datum.' : 'Ohne Ort: Ins Foto kommt nur das Datum.';
       else hint = mitOrt + ' von ' + kam.length + ' Fotos mit Ort, alle mit Datum.';
     }
     $('done-hint').textContent = hint;
@@ -1288,7 +1585,8 @@ function sdbExifSchonDa(bytes) {
     $('done-cam').textContent = 'Entwurf, nichts wird hochgeladen. Kamera: ' + ((track && track.label) || 'keine') +
       (zoomCaps ? ', Zoom ' + fz(zoomCaps.min) + ' bis ' + fz(zoomCaps.max) : ', kein Zoom') +
       (video.videoWidth ? ', ' + video.videoWidth + ' × ' + video.videoHeight : '') +
-      (multi ? ', fließend' : ', einzeln') + (st.zoom ? ', jetzt ' + fz(st.zoom) : '') + '.';
+      (multi ? ', fließend' : ', einzeln') + (st.zoom ? ', jetzt ' + fz(st.zoom) : '') +
+      ', Standort ' + ({ an: 'da', sucht: 'wird gesucht', aus: 'aus', verboten: 'nicht erlaubt', fehlt: 'gibt es hier nicht' })[ortStand] + '.';
 
     var s = $('save');
     s.classList.toggle('is-saved', shared);
@@ -1312,7 +1610,7 @@ function sdbExifSchonDa(bytes) {
   });
   function finishJob() {
     photos.forEach(function (p) { if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl); });
-    photos = []; shared = false; files = null; jetzt = FOLGE[0];
+    photos = []; shared = false; files = null; jetzt = FOLGE[0]; centerBand(false);
     tx('readwrite', function (s) { s.clear(); }).catch(function () {});
     $('done').hidden = true;
     render();
@@ -1331,19 +1629,22 @@ function sdbExifSchonDa(bytes) {
 
   // ---------- Start ----------
   buildCats();
+  buildBand();
   buildChips();
-  render();
+  renderOrt();
+  applyVariante();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   tx('readonly', function (s) { return s.getAll(); }).then(function (all) {
     (all || []).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
-      photos.push({ id: r.id, cat: BY[r.cat] ? r.cat : 'ohne', ts: r.ts, src: r.src, geo: r.geo || null, blob: r.blob, thumb: r.thumb,
+      var cs = (r.cats || [r.cat]).filter(function (c) { return BY[c]; });
+      photos.push({ id: r.id, cats: cs.length ? cs : ['ohne'], ts: r.ts, src: r.src, geo: r.geo || null, w: r.w || 0, h: r.h || 0, blob: r.blob, thumb: r.thumb,
         thumbUrl: r.thumb ? URL.createObjectURL(r.thumb) : null, ready: true });
     });
     photos.sort(function (a, b) { return a.ts - b.ts; });
     photos.forEach(function (p) { lastTs = Math.max(lastTs, p.ts); });
     // Nach einer Pause: weiter mit dem ersten Foto der Reihe, das noch fehlt
-    if (photos.length) jetzt = ersteOffene() || photos[photos.length - 1].cat;
-    render();
+    if (photos.length) jetzt = ersteOffene() || photos[photos.length - 1].cats[0];
+    render(); centerBand(false);
     if (photos.length) toast('Offener Auftrag mit ' + fotoWort(photos.length) + ' geladen', null, true);
   }).catch(function () { toast('Ablage nicht verfügbar, Fotos überstehen kein Neuladen', null, true); });
   camMsg('Kamera startet', false);
