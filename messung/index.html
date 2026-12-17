@@ -28,6 +28,8 @@
   Ordner modell/ neben dieser Seite: ONNX Runtime Web (Microsoft, MIT-Lizenz) und das Modell
   (MobileNetV3 mit eigenem Kopf). Herkunft und Lizenzen: modell/LIESMICH.txt. Fehlt der Ordner, läuft
   die Seite wie ohne Erkennung.
+  NUR TESTPHASE: Ein Test-Protokoll schreibt mit, was erkannt, gewählt und fotografiert wurde (Block
+  „TEST-PROTOKOLL“ im Skript, Schalter PROTOKOLL). Es bleibt auf dem Gerät und wird nur von Hand weitergegeben.
   Symbole: Tabler Icons (MIT-Lizenz), teils angepasst.
 -->
 <style>
@@ -729,6 +731,7 @@ function sdbExifSchonDa(bytes) {
   function drop(id) { return tx('readwrite', function (s) { s.delete(id); }); }
 
   // ---------- Zustand ----------
+  var prot = null;        // Test-Protokoll (nur Testphase): Der Block „TEST-PROTOKOLL“ weiter unten füllt das. Ohne ihn tun alle „if (prot)“ nichts.
   var photos = [];        // { id, cats[], ts, src, geo, w, h, blob, thumb, thumbUrl, ready, job }
   var shared = false;     // Auftrag schon über „In Fotos sichern“ weitergegeben
 
@@ -1008,6 +1011,7 @@ function sdbExifSchonDa(bytes) {
   }
   function erkErgebnis(p, ms) {
     erk.ms = ms; erk.n++; erk.p = p;
+    if (prot) prot.takt(ms, erk.greif);
     var g = {}, top = null, pt = 0;
     ERK_KL.forEach(function (k, i) { var kk = k === 'beide' || k === NACHHER ? 'S' : k; g[kk] = (g[kk] || 0) + p[i]; });
     Object.keys(g).forEach(function (k) { if (g[k] > pt) { pt = g[k]; top = k; } });
@@ -1047,12 +1051,14 @@ function sdbExifSchonDa(bytes) {
   }
   function erkAnwenden() {
     if (variante !== 'erkennung' || erk.stand !== 'bereit') return;
+    var warHand = erk.hand;
     if (erk.hand) {
       if (Date.now() - erk.handZeit >= ERK_PAUSE) erk.hand = false;                  // nach langer Pause beginnt etwas Neues
       else if (erk.handFoto && erk.sieht && erk.sieht !== erk.handRef) {
         if (erk.handRef) erk.hand = false; else erk.handRef = erk.sieht;             // war vorher nichts klar, merkt sie sich erst das Motiv
       }
     }
+    if (prot && warHand && !erk.hand) prot.log('hand-ende', { grund: 'von-selbst', band: jetzt });
     var z = erkZiel();
     // Nie springen, solange ein Finger auf dem Glas liegt: Zwischen Antippen und Auslösen ändert sich nichts.
     // (Höchstens 8 Sekunden lang – falls das Ende einer Berührung einmal nicht gemeldet wird.)
@@ -1084,6 +1090,7 @@ function sdbExifSchonDa(bytes) {
 
   // Der Zusatz oben links: zeigt, was die gewählte Bedienung gerade tut
   function renderVpill() {
+    if (prot) prot.erk();
     var b = $('vpill'), h = '', cls = '';
     if (variante === 'neigung') {
       if (neig.erlaubt === false) h = svg(I_UNTEN) + '<span class="t">Neigung nicht verfügbar</span>';
@@ -1121,7 +1128,7 @@ function sdbExifSchonDa(bytes) {
     else if (was === 'auge') blick.auge = !blick.auge;
     else if (was === 'weiter') { var v = vorherFotos(); if (v.length) blick.i = (blick.i + 1) % v.length; }
     else if (was === 'erk-neu') erkLaden();
-    else if (was === 'erk-frei') { erk.hand = false; erkAnwenden(); }
+    else if (was === 'erk-frei') { if (prot) prot.log('hand-ende', { grund: 'angetippt', band: jetzt }); erk.hand = false; erkAnwenden(); }
     renderVariante();
   });
 
@@ -1138,6 +1145,7 @@ function sdbExifSchonDa(bytes) {
   }
   function setVariante(id) {
     if (!VBY[id]) return;
+    if (prot && id !== variante) prot.log('bedienung', { von: variante, nach: id });
     variante = id; merk('ke_variante', id);
     if (id === 'neigung') neigungStart(); else neigungStop();
     if (id === 'erkennung') erkStart(); else clearTimeout(erk.timer);
@@ -1183,7 +1191,7 @@ function sdbExifSchonDa(bytes) {
           var r = c.getBoundingClientRect(), x = Math.abs(r.left + r.width / 2 - mid);
           if (x < d) { d = x; best = c; }
         });
-        if (best && best.dataset.cat !== jetzt) { neig.manuell = true; jetzt = best.dataset.cat; erkHand(); render(); announce(BY[jetzt].name); }
+        if (best && best.dataset.cat !== jetzt) { if (prot) prot.wahl(jetzt, best.dataset.cat, false, 'rollen'); neig.manuell = true; jetzt = best.dataset.cat; erkHand(); render(); announce(BY[jetzt].name); }
       }, 140);
     }, { passive: true });
   }
@@ -1202,7 +1210,7 @@ function sdbExifSchonDa(bytes) {
     var ziel = el.offsetLeft + el.offsetWidth / 2 - box.clientWidth / 2;
     if (weich && box.scrollTo && !reduziert()) box.scrollTo({ left: ziel, behavior: 'smooth' }); else box.scrollLeft = ziel;
   }
-  function waehle(key, auto) { key = bandKey(key); if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; if (!auto) erkHand(); render(); centerBand(true); }
+  function waehle(key, auto) { key = bandKey(key); if (!BY[key]) return; if (prot) prot.wahl(jetzt, key, auto); if (!auto) neig.manuell = true; jetzt = key; if (!auto) erkHand(); render(); centerBand(true); }
   // Wischen über das Bild: eine Kategorie weiter oder zurück
   function schritt(d) {
     var i = 0; BAND.forEach(function (k, n) { if (k.key === jetzt) i = n; });
@@ -1392,6 +1400,7 @@ function sdbExifSchonDa(bytes) {
     reveal();
     startOrt();
     if (variante === 'erkennung') { erkLaden(); erkPlan(ERK_TAKT); }     // erst jetzt, im Hintergrund
+    if (prot) prot.kamera();
   }
 
   // Einzelne Objektive (nur wenn es die Kamera mit allen Objektiven nicht gibt): Wechsel mit Überblendung
@@ -1674,23 +1683,23 @@ function sdbExifSchonDa(bytes) {
     return c;
   }
   function encodeFrame(src) {
-    var w = src.width, h = src.height;
+    var w = src.width, h = src.height, klein = prot ? prot.klein(src, w, h) : null;
     big.width = w; big.height = h;
     big.getContext('2d').drawImage(src, 0, 0);
     return toBlob(big, QUALI).then(function (blob) {
       return thumbFrom(src, w, h).then(function (thumb) {
         if (src.close) src.close();
         big.width = big.height = 1;
-        return { blob: blob, thumb: thumb, w: w, h: h };
+        return { blob: blob, thumb: thumb, w: w, h: h, klein: klein };
       });
     });
   }
   function encodeBlob(blob) {
     return createImageBitmap(blob).then(function (bmp) {
-      var w = bmp.width, h = bmp.height;
+      var w = bmp.width, h = bmp.height, klein = prot ? prot.klein(bmp, w, h) : null;
       return thumbFrom(bmp, w, h).then(function (thumb) {
         bmp.close && bmp.close();
-        return { blob: blob, thumb: thumb, w: w, h: h };
+        return { blob: blob, thumb: thumb, w: w, h: h, klein: klein };
       });
     });
   }
@@ -1702,6 +1711,7 @@ function sdbExifSchonDa(bytes) {
     if (blickAktiv() && blick.auge && cat === NACHHER) { var vv = vorherFotos()[blick.i]; if (vv) p.zu = vv.id; }
     photos.push(p);
     letztes = p.id;
+    if (prot) prot.foto(p, cat);
     erkFoto();
     if (p.zu) { var nx = offenesVorher(); if (nx >= 0) blick.i = nx; }
     tick();
@@ -1726,8 +1736,10 @@ function sdbExifSchonDa(bytes) {
       p.blob = r.blob; p.thumb = r.thumb; p.w = r.w; p.h = r.h; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true;
       render();
       if (!$('review').hidden) renderReview();
+      if (prot) prot.bild(p, r.klein);
       return save(p);
     }).catch(function () {
+      if (prot) prot.log('foto-fehler', { id: p.id });
       var i = photos.indexOf(p); if (i >= 0) photos.splice(i, 1);
       render(); toast('Foto ging nicht, noch einmal', null, true);
     });
@@ -1773,6 +1785,7 @@ function sdbExifSchonDa(bytes) {
       photos.push(p);
       return enqueue(function () { return encodeBlob(f); }).then(function (r) {
         p.blob = r.blob; p.thumb = r.thumb; p.w = r.w; p.h = r.h; p.thumbUrl = URL.createObjectURL(r.thumb); p.ready = true; render();
+        if (prot) { prot.log('galerie', { id: p.id, w: p.w, h: p.h }); prot.bild(p, r.klein); }
         return save(p);
       }).catch(function () { var j = photos.indexOf(p); if (j >= 0) photos.splice(j, 1); render(); });
     });
@@ -1857,12 +1870,14 @@ function sdbExifSchonDa(bytes) {
   // Antippen schaltet eine Kategorie an oder aus: Ein Foto darf mehreren gehören
   function assign(cat) {
     var p = photos[cur]; if (!p) return;
+    var vorher = p.cats.slice();
     var i = p.cats.indexOf(cat);
     if (cat === 'ohne') p.cats = ['ohne'];
     else if (i >= 0) { p.cats.splice(i, 1); if (!p.cats.length) p.cats = ['ohne']; }
     else { p.cats = p.cats.filter(function (c) { return c !== 'ohne'; }); p.cats.push(cat); }
     var platz = function (c) { for (var n = 0; n < LISTE.length; n++) if (LISTE[n].key === c) return n; return 99; };
     p.cats.sort(function (x, y) { return platz(x) - platz(y); });
+    if (prot) prot.log('aendern', { id: p.id, vorher: vorher, nachher: p.cats.slice() });
     if (p.ready) save(p);
     render(); renderReview();
     announce(katNamen(p, true));
@@ -1871,12 +1886,14 @@ function sdbExifSchonDa(bytes) {
     var p = photos[cur]; if (!p) return;
     var at = cur;
     photos.splice(at, 1);
+    if (prot) prot.log('loeschen', { id: p.id, cats: p.cats.slice() });
     drop(p.id).catch(function () {});
     if (cur >= photos.length) cur = photos.length - 1;
     if (cur < 0) cur = 0;
     render(); renderReview();
     toast('Foto gelöscht', function () {
       photos.splice(Math.min(at, photos.length), 0, p);
+      if (prot) prot.log('wieder-da', { id: p.id });
       if (p.ready) save(p);
       cur = Math.min(at, photos.length - 1);
       render(); if (!$('review').hidden) renderReview();
@@ -1913,6 +1930,7 @@ function sdbExifSchonDa(bytes) {
     $('ask').hidden = true;
     files = null;
     renderDone(); renderSet(); renderVarianten();
+    if (prot) prot.blatt();
     // Dateien gleich bereitlegen: Safari will navigator.share direkt im Klick
     var list = photos.slice();
     Promise.all(list.map(function (p) { return p.job || Promise.resolve(); })).then(function () {
@@ -1974,11 +1992,13 @@ function sdbExifSchonDa(bytes) {
     }
     navigator.share({ files: files }).then(function () {
       shared = true; renderDone(); announce('Weitergegeben');
+      if (prot) prot.log('gesichert', { fotos: files ? files.length : 0 });
     }).catch(function (e) {
       if (e && e.name !== 'AbortError') toast('Sichern ging nicht');
     });
   });
   function finishJob() {
+    if (prot) prot.abschluss();
     photos.forEach(function (p) { if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl); });
     photos = []; shared = false; files = null; jetzt = FOLGE[0]; centerBand(false); erk.hand = false;
     tx('readwrite', function (s) { s.clear(); }).catch(function () {});
@@ -1996,6 +2016,220 @@ function sdbExifSchonDa(bytes) {
   $('done-close').addEventListener('click', closeDone);
   $('done-back').addEventListener('click', closeDone);
   $('done-backdrop').addEventListener('click', closeDone);
+
+
+  // =====================================================================================================
+  // TEST-PROTOKOLL – nur für die Testphase, später entfernen.
+  // Schreibt mit, was die Erkennung sah, wohin das Band sprang, was von Hand gewählt und was fotografiert
+  // wurde, dazu je Foto ein kleines Bild (kurze Seite 512 Punkte; sein mittleres Quadrat von 448 Punkten
+  // ist genau der Ausschnitt, den das Modell bekommt). Alles liegt nur auf diesem Gerät, in einer eigenen
+  // Datenbank („kamera-protokoll“), und übersteht Neuladen und „Auftrag abschließen“. Nichts wird
+  // hochgeladen: Im Blatt „Fertig“ gibt man es als eine Datei weiter (Teilen, etwa AirDrop) oder leert es.
+  // Ausbauen: diesen Block löschen oder PROTOKOLL auf false stellen. Die Zeilen mit „if (prot)“ im übrigen
+  // Skript tun dann nichts mehr und können mit weg.
+  // =====================================================================================================
+  var PROTOKOLL = true;
+  if (PROTOKOLL && window.indexedDB) prot = (function () {
+    var P = {}, dbp = null, anz = { n: 0, bilder: 0 }, wahlArt = 'start', datei = null, bauNr = 0, bauTimer = null;
+    var erkWar = 'aus', ladeAb = 0, zeiten = [], greifen = [], taktNr = 0, teilArt = null;
+    function pdb() {
+      if (!dbp) dbp = new Promise(function (ok, err) {
+        var r = indexedDB.open('kamera-protokoll', 1);
+        r.onupgradeneeded = function () {
+          r.result.createObjectStore('eintraege', { autoIncrement: true });
+          r.result.createObjectStore('bilder', { keyPath: 'id' });
+        };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { err(r.error); };
+      });
+      return dbp;
+    }
+    function ptx(mode, fn) {
+      return pdb().then(function (d) {
+        return new Promise(function (ok, err) {
+          var t = d.transaction(['eintraege', 'bilder'], mode), out = fn(t.objectStore('eintraege'), t.objectStore('bilder'));
+          t.oncomplete = function () { ok(out); };
+          t.onerror = t.onabort = function () { err(t.error); };
+        });
+      });
+    }
+    function r3(p) { return p ? Array.prototype.map.call(p, function (v) { return Math.round(v * 1000) / 1000; }) : null; }
+    function mitte(a) { var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
+    // Was die Erkennung in diesem Augenblick sieht und will (null in den anderen Bedienungen)
+    function erkJetzt() {
+      if (variante !== 'erkennung') return null;
+      return { stand: erk.stand, sieht: erk.sieht === undefined ? '' : erk.sieht, ziel: erk.stand === 'bereit' ? erkZiel() : null,
+        p: r3(erk.p), hand: erk.hand, dran: erkNachherDran(), pause: erkPause(), ms: Math.round(erk.ms) };
+    }
+    P.log = function (art, d) {
+      var e = { t: Date.now(), art: art }, k;
+      for (k in d) if (Object.prototype.hasOwnProperty.call(d, k)) e[k] = d[k];
+      anz.n++;
+      ptx('readwrite', function (s) { s.add(e); }).catch(function () {});
+      veraltet();
+    };
+    function startEintrag() {
+      P.log('start', { ua: navigator.userAgent, schirm: [screen.width, screen.height, window.devicePixelRatio || 1], bedienung: variante,
+        fassung: 6, klassen: ERK_KL, schwelle: ERK_SCHWELLE, folge: ERK_FOLGE, tipp: tippBild, erk: erk.stand });
+    }
+    // Stand der Erkennung: nur Wechsel mitschreiben (lädt, bereit mit Ladezeit, fehlt)
+    P.erk = function () {
+      if (erk.stand === erkWar) return;
+      var d = { stand: erk.stand };
+      if (erk.stand === 'laedt') ladeAb = Date.now();
+      if (erk.stand === 'bereit' && ladeAb) d.ladezeit = Date.now() - ladeAb;
+      erkWar = erk.stand; zeiten = []; greifen = []; taktNr = 0;
+      P.log('erk', d);
+    };
+    // Rechenzeit: nach den ersten 20 Einordnungen und dann alle 200 (zeigt, ob das Gerät mit der Zeit langsamer wird)
+    P.takt = function (ms, greif) {
+      zeiten.push(ms); greifen.push(greif); taktNr++;
+      if (zeiten.length < (taktNr <= 20 ? 20 : 200)) return;
+      P.log('rechenzeit', { ms: Math.round(mitte(zeiten)), von: Math.round(Math.min.apply(null, zeiten)), bis: Math.round(Math.max.apply(null, zeiten)),
+        greif: Math.round(mitte(greifen) * 10) / 10, n: zeiten.length, seit: taktNr });
+      zeiten = []; greifen = [];
+    };
+    P.kamera = function () {
+      var n = 0;
+      (function warte() {       // die Bildgröße steht erst fest, wenn das erste Bild da ist
+        if (!video.videoWidth && n++ < 20) { setTimeout(warte, 250); return; }
+        P.log('kamera', { name: (track && track.label) || '', w: video.videoWidth, h: video.videoHeight, fliessend: !!multi,
+          zoom: zoomCaps ? [zoomCaps.min, zoomCaps.max] : null });
+      })();
+    };
+    // Das Band wechselt: von der Erkennung oder der Neigung („sprung“) oder von Hand („hand“). Wird vor dem Wechsel gerufen.
+    P.wahl = function (von, nach, auto, weg) {
+      if (von === nach) return;
+      var e = erkJetzt(), d = { von: von, nach: nach, durch: auto ? variante : (weg || 'band'), erk: e };
+      // Welche Regel der Erkennung gegriffen hat: das Bild, die Pause von 20 Minuten oder „nach Nachher weiter Nachher“
+      if (auto && e) d.regel = nach === NACHHER && e.dran && (e.sieht === 'S' || !e.sieht) ? (e.pause ? 'pause' : 'weiter') : 'bild';
+      wahlArt = auto ? variante : 'hand';
+      P.log(auto ? 'sprung' : 'hand', d);
+    };
+    P.foto = function (p, band) {
+      var vor = photos.length > 1 ? photos[photos.length - 2] : null;
+      P.log('foto', { id: p.id, cats: p.cats.slice(), band: band, wahl: wahlArt, bedienung: variante,
+        zoom: zoomCaps && einheit ? Math.round(zoom / einheit * 100) / 100 : null, linse: activeLens, abstand: vor ? p.ts - vor.ts : null,
+        zu: p.zu || null, erk: erkJetzt() });
+    };
+    // Kleines Bild fürs Protokoll, aus dem Bild, das ohnehin gerade umgewandelt wird (kein zweites Entpacken)
+    P.klein = function (src, w, h) {
+      try {
+        var f = 512 / Math.min(w, h), c = document.createElement('canvas');
+        c.width = Math.round(w * f); c.height = Math.round(h * f);
+        var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+        var u = c.toDataURL('image/jpeg', 0.75);
+        c.width = c.height = 1;
+        return { w: Math.round(w * f), h: Math.round(h * f), jpeg: u.slice(u.indexOf(',') + 1) };
+      } catch (e) { return null; }
+    };
+    P.bild = function (p, klein) {
+      if (!klein) return;
+      anz.bilder++;
+      ptx('readwrite', function (s, b) { b.put({ id: p.id, t: p.ts, w: klein.w, h: klein.h, vw: p.w, vh: p.h, jpeg: klein.jpeg }); }).catch(function () {});
+      veraltet();
+    };
+    P.abschluss = function () { P.log('abschluss', { fotos: photos.length, gesichert: shared }); wahlArt = 'start'; };
+    document.addEventListener('visibilitychange', function () { P.log('sicht', { da: !document.hidden }); });
+
+    // ---- Abschnitt im Blatt „Fertig“ ----
+    var st = document.createElement('style');
+    st.textContent = '#prot-note{display:block;width:100%;min-height:44px;margin:8px 0;padding:0 12px;font:inherit;font-size:16px;' +
+      'color:var(--s-ink);background:var(--s-bg2);border:1px solid var(--s-line);border-radius:12px}' +
+      '#prot-note::placeholder{color:var(--s-muted)}#prot-box .btn.second{margin-bottom:2px}';
+    document.head.appendChild(st);
+    var box = document.createElement('div');
+    box.className = 'set'; box.id = 'prot-box';
+    box.innerHTML = '<h3>Test-Protokoll</h3>' +
+      '<p class="v-hint">Schreibt mit, was erkannt, gewählt und fotografiert wurde, mit einem kleinen Bild je Foto. Es bleibt auf diesem Gerät, bis du es sendest.</p>' +
+      '<p class="v-hint" id="prot-zahl" role="status"></p>' +
+      '<input type="text" id="prot-note" maxlength="200" autocomplete="off" placeholder="Anmerkung dazu (freiwillig)" aria-label="Anmerkung zum Protokoll">' +
+      '<button class="btn second" id="prot-senden" type="button" disabled></button>' +
+      '<button class="btn plain" id="prot-leeren" type="button">Protokoll leeren</button>' +
+      '<div class="ask" id="prot-ask" hidden><p>Protokoll leeren?</p><p class="hint" id="prot-ask-text" style="margin-bottom:6px"></p>' +
+      '<div class="two"><button class="btn second" id="prot-nein" type="button">Abbrechen</button>' +
+      '<button class="btn primary" id="prot-ja" type="button">Leeren</button></div></div>';
+    $('done-cam').parentNode.insertBefore(box, $('done-cam'));
+    var I_SENDEN = '<path d="M12 4v11"/><path d="m8 8 4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>';
+
+    function zeigen() {
+      if ($('done').hidden) return;
+      $('prot-zahl').textContent = (anz.n === 1 ? '1 Eintrag' : anz.n + ' Einträge') + ', ' + (anz.bilder === 1 ? '1 Bild' : anz.bilder + ' Bilder') +
+        (datei ? ', zusammen ' + mb(datei.size) : '');
+      var b = $('prot-senden');
+      b.disabled = !datei;
+      b.innerHTML = datei ? svg(I_SENDEN) + 'Protokoll senden' : 'Protokoll wird vorbereitet';
+    }
+    // Die Datei liegt bereit, bevor man tippt: Safari will navigator.share direkt im Klick.
+    function bauen() {
+      var nr = ++bauNr;
+      ptx('readonly', function (s, b) { return [s.getAll(), b.getAll()]; }).then(function (q) {
+        if (nr !== bauNr) return;
+        var bilder = {};
+        (q[1].result || []).forEach(function (x) { bilder[x.id] = { t: x.t, w: x.w, h: x.h, vw: x.vw, vh: x.vh, jpeg: x.jpeg }; });
+        anz.n = (q[0].result || []).length; anz.bilder = (q[1].result || []).length;
+        datei = new Blob(['"format":"kamera-protokoll-1","erstellt":' + Date.now() + ',"eintraege":' + JSON.stringify(q[0].result || []) +
+          ',"bilder":' + JSON.stringify(bilder) + '}']);
+        zeigen();
+      }).catch(function () {});
+    }
+    function veraltet() {
+      datei = null;
+      if ($('done').hidden) return;
+      zeigen();
+      clearTimeout(bauTimer); bauTimer = setTimeout(bauen, 300);
+    }
+    P.blatt = function () { $('prot-ask').hidden = true; datei = null; zeigen(); bauen(); };
+    // Welche Art Datei sich hier teilen lässt (.json, sonst als Text), steht vorher fest
+    function teilbar() {
+      if (teilArt !== null) return teilArt;
+      teilArt = '';
+      if (navigator.share && navigator.canShare) {
+        [['application/json', 'json'], ['text/plain', 'txt']].some(function (a) {
+          try { if (navigator.canShare({ files: [new File(['{}'], 'p.' + a[1], { type: a[0] })] })) { teilArt = a; return true; } } catch (e) {}
+          return false;
+        });
+      }
+      return teilArt;
+    }
+    function laden(f) {       // Teilen geht nicht: als Datei herunterladen
+      var a = document.createElement('a'), u = URL.createObjectURL(f);
+      a.href = u; a.download = f.name; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(u); if (a.parentNode) a.parentNode.removeChild(a); }, 4000);
+      toast('Protokoll als Datei gespeichert');
+    }
+    $('prot-senden').addEventListener('click', function () {
+      if (!datei) return;
+      var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }, art = teilbar() || ['application/json', 'json'];
+      var name = 'kamera-protokoll-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.' + art[1];
+      var f = new File(['{"anmerkung":' + JSON.stringify($('prot-note').value.trim()) + ',', datei], name, { type: art[0], lastModified: d.getTime() });
+      if (!teilbar()) { laden(f); P.log('gesendet', { weg: 'datei', bytes: f.size }); return; }
+      navigator.share({ files: [f] }).then(function () {
+        toast('Protokoll weitergegeben'); P.log('gesendet', { weg: 'teilen', bytes: f.size });
+      }).catch(function (e) { if (e && e.name !== 'AbortError') laden(f); });
+    });
+    $('prot-leeren').addEventListener('click', function () {
+      $('prot-ask-text').textContent = (anz.n === 1 ? '1 Eintrag' : anz.n + ' Einträge') + ' und ' + (anz.bilder === 1 ? '1 Bild' : anz.bilder + ' Bilder') +
+        ' verschwinden von diesem Gerät. Die Fotos des Auftrags bleiben.';
+      $('prot-ask').hidden = false; $('prot-nein').focus();
+    });
+    $('prot-nein').addEventListener('click', function () { $('prot-ask').hidden = true; });
+    $('prot-ja').addEventListener('click', function () {
+      $('prot-ask').hidden = true; bauNr++; datei = null;
+      ptx('readwrite', function (s, b) { s.clear(); b.clear(); }).catch(function () {}).then(function () {
+        anz.n = 0; anz.bilder = 0; erkWar = 'aus'; $('prot-note').value = '';
+        startEintrag(); P.erk();
+        toast('Protokoll geleert');
+      });
+    });
+
+    ptx('readonly', function (s, b) { return [s.count(), b.count()]; }).then(function (q) {
+      anz.n += q[0].result || 0; anz.bilder += q[1].result || 0; zeigen();
+    }).catch(function () {});
+    startEintrag();
+    return P;
+  })();
 
   // ---------- Start ----------
   buildBand();
