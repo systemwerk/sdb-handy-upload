@@ -659,6 +659,14 @@ function sdbExifSchonDa(bytes) {
     'FotoLageplan', 'FotoSchadenstelleNachInstandsetzung'];
   var LISTE = FOLGE.map(function (k) { return BY[k]; })
     .concat(KATS.filter(function (k) { return FOLGE.indexOf(k.key) < 0; }), [OHNE]);
+  // Halt im Band zwischen Vorher und Beweisstück: ein Foto für beide Kategorien (Tims Wunsch vom 17.12.2026).
+  // Keine eigene Kategorie – das Foto bekommt einfach beide Schlüssel.
+  var BEIDE = { key: 'beide', name: 'Vorher und Beweisstück', kurz: 'Vorher + Beweis',
+    teile: ['FotoSchadensstelleVorInstandsetzung', 'FotoBeweisstueck'],
+    icon: '<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/>' };
+  BY[BEIDE.key] = BEIDE;
+  var BAND = [];
+  LISTE.forEach(function (k) { BAND.push(k); if (k.key === BEIDE.teile[0]) BAND.push(BEIDE); });
   var LANG = { FotoSchadensstelleVorInstandsetzung: 'Vor Instandsetzung', FotoBeweisstueck: 'Beweisstück',
     FotoFirmierung: 'Firmierung', FotoBarcode: 'Barcode am Mast', FotoLageplan: 'Lageplan' };
   function lang(k) { return LANG[k.key] || k.name; }
@@ -702,7 +710,12 @@ function sdbExifSchonDa(bytes) {
   var photos = [];        // { id, cats[], ts, src, geo, w, h, blob, thumb, thumbUrl, ready, job }
   var shared = false;     // Auftrag schon über „In Fotos sichern“ weitergegeben
 
-  function count(cat) { var n = 0; photos.forEach(function (p) { if (p.cats.indexOf(cat) >= 0) n++; }); return n; }
+  function teile(cat) { return BY[cat] && BY[cat].teile ? BY[cat].teile : [cat]; }
+  function count(cat) {
+    var t = teile(cat), n = 0;
+    photos.forEach(function (p) { if (t.every(function (c) { return p.cats.indexOf(c) >= 0; })) n++; });
+    return n;
+  }
   function ohneListe() { return photos.filter(function (p) { return p.cats[0] === 'ohne'; }); }
   function katNamen(p, ausfuehrlich) { return p.cats.map(function (c) { return ausfuehrlich ? lang(BY[c]) : BY[c].kurz; }).join(' + '); }
   function reduziert() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
@@ -790,6 +803,7 @@ function sdbExifSchonDa(bytes) {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var WORTE = [   // je Kategorie Wörter, die man auf der Baustelle sagen würde
     [/situation|vor ort/g, 'FotoSituationVorOrt'],
+    [/beide|beides|beidem/g, 'beide'],
     [/vorher|vor der|schadensstelle|schadenstelle|schaden/g, VORHER],
     [/beweis|kabelstück|kabel|stück/g, 'FotoBeweisstueck'],
     [/tiefe|tiefenlage|zollstock|meterstab/g, 'FotoTiefenlage'],
@@ -929,7 +943,7 @@ function sdbExifSchonDa(bytes) {
   // ---------- Das Band der Kategorien ----------
   function buildBand() {
     var box = $('band'), warte = null;
-    LISTE.forEach(function (k) {
+    BAND.forEach(function (k) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'bc'; b.dataset.cat = k.key;
       b.addEventListener('click', function () { waehle(k.key); });
@@ -966,9 +980,9 @@ function sdbExifSchonDa(bytes) {
   function waehle(key, auto) { if (!BY[key]) return; if (!auto) neig.manuell = true; jetzt = key; render(); centerBand(true); }
   // Wischen über das Bild: eine Kategorie weiter oder zurück
   function schritt(d) {
-    var i = 0; LISTE.forEach(function (k, n) { if (k.key === jetzt) i = n; });
-    var j = Math.max(0, Math.min(LISTE.length - 1, i + d));
-    if (j !== i) { waehle(LISTE[j].key); announce(LISTE[j].name); }
+    var i = 0; BAND.forEach(function (k, n) { if (k.key === jetzt) i = n; });
+    var j = Math.max(0, Math.min(BAND.length - 1, i + d));
+    if (j !== i) { waehle(BAND[j].key); announce(BAND[j].name); }
   }
 
   function renderSet() { $('sw-tipp').setAttribute('aria-checked', String(tippBild)); }
@@ -1458,7 +1472,7 @@ function sdbExifSchonDa(bytes) {
   function shoot(cat) {
     if (!track || video.readyState < 2 || !video.videoWidth) { toast('Kamera ist noch nicht bereit', null, true); return; }
     if (ortStand === 'aus') startOrt();          // spätestens jetzt, aus einem Tipp heraus
-    var p = { id: uid(), cats: [cat], ts: stamp(), src: 'kamera', ready: false, geo: ort, ortOffen: !ort && ortStand === 'sucht' };
+    var p = { id: uid(), cats: teile(cat).slice(), ts: stamp(), src: 'kamera', ready: false, geo: ort, ortOffen: !ort && ortStand === 'sucht' };
     if (blickAktiv() && blick.auge && cat === NACHHER) { var vv = vorherFotos()[blick.i]; if (vv) p.zu = vv.id; }
     photos.push(p);
     letztes = p.id;
