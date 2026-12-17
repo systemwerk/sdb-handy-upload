@@ -790,8 +790,10 @@ function sdbExifSchonDa(bytes) {
   var zoomCaps = null, zoom = 1, einheit = 1;   // einheit: Zoom-Wert der Kamera, der „1×“ entspricht
   var zoomSoll = 1;           // gewünschter Zoom in „×“, übersteht einen Neustart der Kamera
   var torchOn = false;
-  var LENS_F = { u: 0.5, w: 1 }, LENS_LABEL = { u: '0,5', w: '1', t: 'Tele' };
-  var LENS_NAME = { u: 'Ultra-Weitwinkel', w: 'Weitwinkel', t: 'Tele' };
+  // Ohne die Kamera mit allen Objektiven: 0,5 = Ultra-Weitwinkel, 1 und 2 = Hauptkamera ohne und mit doppeltem Zoom
+  // (wie „2ד in der iPhone-Kamera; das Tele-Objektiv wird nicht angeboten – Tims Wunsch vom 17.12.2026)
+  var LENS_NAME = { u: 'Ultra-Weitwinkel', w: 'Weitwinkel' };
+  var lensZiel = null;         // Zoom in „ד, der nach einem Objektivwechsel gesetzt werden soll
 
   function stopCamera() {
     if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
@@ -899,6 +901,8 @@ function sdbExifSchonDa(bytes) {
     if (multi) einheit = zoomCaps.min < 1 ? 1 : (cams.hatUltra ? zoomCaps.min * 2 : zoomCaps.min);
     else if (zoomCaps) einheit = zoomCaps.min;
     if (multi) setZoom(zoomSoll * einheit, true);
+    else if (lensZiel && zoomCaps) setZoom(lensZiel * einheit, true);
+    lensZiel = null;
     renderZooms();
     reveal();
     startOrt();
@@ -957,12 +961,15 @@ function sdbExifSchonDa(bytes) {
         it.label = 'Zoom ' + fz(it.f) + '-fach';
       });
     } else if (cams) {
-      ['u', 'w', 't'].forEach(function (k) {
-        if (!cams[k]) return;
-        var on = k === activeLens, f = LENS_F[k];
-        items.push({ id: 'l' + k, lens: k, on: on, label: 'Objektiv ' + LENS_NAME[k],
-          text: on && f ? fz(f * (zoomCaps ? zoom / einheit : 1)) + '×' : LENS_LABEL[k] });
-      });
+      var z = activeLens === 'w' && zoomCaps ? zoom / einheit : 1;
+      if (cams.u) items.push({ id: 'lu', lens: 'u', f: 1, on: activeLens === 'u', label: 'Objektiv ' + LENS_NAME.u,
+        text: activeLens === 'u' ? fz(0.5 * (zoomCaps ? zoom / einheit : 1)) + '×' : '0,5' });
+      if (cams.w) {
+        items.push({ id: 'lw', lens: 'w', f: 1, on: activeLens === 'w' && z < 1.96, label: 'Zoom 1-fach',
+          text: activeLens === 'w' && z < 1.96 ? fz(z) + '×' : '1' });
+        items.push({ id: 'lw2', lens: 'w', f: 2, on: activeLens === 'w' && z >= 1.96, label: 'Zoom 2-fach',
+          text: activeLens === 'w' && z >= 1.96 ? fz(z) + '×' : '2' });
+      }
       if (items.length < 2) items = [];
     }
     return items;
@@ -977,7 +984,7 @@ function sdbExifSchonDa(bytes) {
         b.type = 'button'; b.className = 'zoom'; b.dataset.id = it.id;
         b.innerHTML = '<span></span>';
         b.addEventListener('click', function () {
-          if (it.lens) { if (it.lens === activeLens) setZoom(einheit); else switchLens(it.lens); }
+          if (it.lens) { if (it.lens === activeLens) zoomTo(it.f * einheit); else { lensZiel = it.f; switchLens(it.lens); } }
           else zoomTo(it.f * einheit);
         });
         box.appendChild(b);
