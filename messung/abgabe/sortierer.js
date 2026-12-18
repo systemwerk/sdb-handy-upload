@@ -236,8 +236,18 @@
    * Ergebnis: { id: { kat: 'umfeld' | … | null, bild: dasselbe nur aus dem Bild, p: Wahrscheinlichkeit der Bild-Klasse } }
    */
   function kategorien(fotos) {
-    var fs = fotos.slice().sort(nachZeit), letzte = -1;
-    for (var i = 1; i < fs.length; i++) if ((fs[i].t - fs[i - 1].t) / 1000 >= K.PAUSE_S) letzte = i;
+    // „Schluss“ = nach der letzten langen Pause – aber nur, wenn diese Pause nach dem größten Block liegt.
+    // Sonst machte ein fremdes Foto vom Vortag (z. B. das Foto des Melders aus dem Auftrag) alle eigenen
+    // Vorher-Fotos zu „Nachher“ (Tims Test vom 18.12.2026). In allen 13 gemessenen Einsätzen mit langer
+    // Pause lagen vor ihr mindestens 8 Fotos; dort ändert die Bedingung nichts.
+    var fs = fotos.slice().sort(nachZeit), starts = [0];
+    for (var i = 1; i < fs.length; i++) if ((fs[i].t - fs[i - 1].t) / 1000 >= K.PAUSE_S) starts.push(i);
+    var groesster = 0;
+    for (var b2 = 1; b2 < starts.length; b2++) {
+      var lang = (starts[b2 + 1] || fs.length) - starts[b2], bisher = (starts[groesster + 1] || fs.length) - starts[groesster];
+      if (lang > bisher) groesster = b2;
+    }
+    var letzte = starts.length > 1 && starts.length - 1 > groesster ? starts[starts.length - 1] : -1;
     var aus = {};
     fs.forEach(function (f, i) {
       var b = spitze(f.p);
