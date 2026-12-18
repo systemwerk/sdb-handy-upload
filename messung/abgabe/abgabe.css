@@ -124,6 +124,7 @@ h1, h2, p { margin: 0; }
 .kachel.raus { opacity: .4; }
 .pause { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text3); margin: 4px 0; }
 .pause::before, .pause::after { content: ""; flex: 1; height: 1px; background: var(--linie); }
+.platz.ruhig { border-color: var(--linie); border-style: solid; border-width: 1px; min-height: 52px; }
 .platz { border: 2px dashed var(--pruefen-linie); border-radius: 12px; min-height: 84px; display: grid; place-items: center; color: var(--text3); font-size: 15px; }
 details.raus summary { min-height: 44px; display: flex; align-items: center; color: var(--text3); font-weight: 600; cursor: pointer; }
 details.raus .raster { grid-template-columns: repeat(3, 1fr); opacity: .7; }
@@ -137,6 +138,13 @@ details.raus .raster { grid-template-columns: repeat(3, 1fr); opacity: .7; }
 .fuss > .knopf { width: 100%; max-width: 688px; margin: 0 auto; }
 .fuss-text { font-size: 15px; color: var(--text2); text-align: center; }
 .fuss-reihe { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; max-width: 688px; margin: 0 auto; width: 100%; }
+
+/* Kurze Rückmeldung */
+#meldung { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; z-index: 20;
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 22px; background: var(--text); color: var(--grund); font-weight: 600; font-size: 15px;
+  transition: opacity .2s, transform .2s; }
+#meldung.an { opacity: 1; transform: translate(-50%, 0); }
+#meldung .ic { width: 18px; height: 18px; }
 
 /* Blatt */
 .blatt {
