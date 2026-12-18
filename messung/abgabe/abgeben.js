@@ -192,6 +192,7 @@
    *   lauf:  Zwischenstand eines abgebrochenen Versuchs (wird weitergeführt) oder null
    *   melde: function ({ i, n, schritt }) – Fortschritt
    * Ergebnis: { abgabe, n, rechner }. Bei einem Fehler trägt der Fehler .lauf zum Weitermachen. */
+  var ZUGLEICH = 3;
   function gibAb(einsatz, fotos, lauf, melde) {
     var s = sitzungJetzt;
     if (!s) return Promise.reject(fehler('Bitte anmelden.', 'anmeldung'));
@@ -205,22 +206,30 @@
     });
     bleibWach();
     return start.then(function (l) {
-      var basis = 'k/' + l.konto + '/' + l.abgabe + '/', kette = Promise.resolve();
-      fotos.forEach(function (f, i) {
-        if (i < l.fertig) return;
-        kette = kette.then(function () {
-          var d = 'f' + ('00' + (i + 1)).slice(-3);
-          melde({ i: i, n: fotos.length, schritt: 'foto' });
-          return Promise.all([bereite(f.datei), kleinesBild(f.bild)]).then(function (r) {
-            return K.verschluessele(l.schluessel, l.abgabe, d, r[0]).then(function (c) { return ladeHoch(basis + d, c); }).then(function () {
-              l.eintraege[i] = { d: d, name: String(f.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', t: f.t,
-                lat: typeof f.lat === 'number' ? f.lat : null, lon: typeof f.lon === 'number' ? f.lon : null,
-                hpe: typeof f.hpe === 'number' ? f.hpe : null, kat: f.kat, klein: r[1] };
-              l.fertig = i + 1;
-            });
+      // Drei Fotos zugleich: verkleinern, verschlüsseln, hochladen. Nach einem Abbruch geht es bei den
+      // Fotos weiter, die noch nicht oben sind (was schon oben liegt, meldet der Server als vorhanden).
+      var basis = 'k/' + l.konto + '/' + l.abgabe + '/', naechstes = 0, abbruch = null;
+      var oben = function () { return l.eintraege.filter(Boolean).length; };
+      l.fertig = oben();
+      function eins() {
+        if (abbruch) return Promise.resolve();
+        while (naechstes < fotos.length && l.eintraege[naechstes]) naechstes++;
+        if (naechstes >= fotos.length) return Promise.resolve();
+        var i = naechstes++, f = fotos[i], d = 'f' + ('00' + (i + 1)).slice(-3);
+        return Promise.all([bereite(f.datei), kleinesBild(f.bild)]).then(function (r) {
+          return K.verschluessele(l.schluessel, l.abgabe, d, r[0]).then(function (c) { return ladeHoch(basis + d, c); }).then(function () {
+            l.eintraege[i] = { d: d, name: String(f.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', t: f.t,
+              lat: typeof f.lat === 'number' ? f.lat : null, lon: typeof f.lon === 'number' ? f.lon : null,
+              hpe: typeof f.hpe === 'number' ? f.hpe : null, kat: f.kat, klein: r[1] };
+            l.fertig = oben();
+            melde({ i: l.fertig, n: fotos.length, schritt: 'foto' });
           });
-        });
-      });
+        }).then(eins);
+      }
+      melde({ i: l.fertig, n: fotos.length, schritt: 'foto' });
+      var laeufer = [];
+      for (var z = 0; z < Math.min(ZUGLEICH, fotos.length); z++) laeufer.push(eins().catch(function (e) { abbruch = abbruch || e; }));
+      var kette = Promise.all(laeufer).then(function () { if (abbruch) throw abbruch; });
       return kette.then(function () {
         melde({ i: fotos.length, n: fotos.length, schritt: 'liste' });
         var liste = { v: 1, erstellt: Date.now(), einsatz: { t0: einsatz.t0, t1: einsatz.t1, lat: einsatz.lat, lon: einsatz.lon }, fotos: l.eintraege };
