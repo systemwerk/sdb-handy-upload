@@ -9,22 +9,25 @@
   var S = window.SdbSortierer, X = window.SdbExif;
   var app = document.getElementById('app'), blatt = document.getElementById('blatt'), wahl = document.getElementById('wahl');
 
-  // Reihenfolge und Namen in der Prüf-Ansicht
+  // Reihenfolge und Namen in der Prüf-Ansicht. Pflicht wie in der Qualitätsprüfung am Rechner (checklist-validator.js,
+  // Q-foto-…): nur bei unterirdischen Schäden, Firmierung nie. Ob ein Schaden unterirdisch ist, weiß erst das Formular;
+  // hier gilt ein Einsatz mit Tiefenlage-Fotos als unterirdisch, einer ohne (z. B. ein APL) nicht.
   var KATS = [
     { id: 'umfeld', name: 'Umfeld', pflicht: true },
     { id: 'vorher', name: 'Vorher + Beweis', pflicht: true },
     { id: 'tiefenlage', name: 'Tiefenlage', pflicht: true },
-    { id: 'firmierung', name: 'Firmierung', pflicht: true },
+    { id: 'firmierung', name: 'Firmierung', pflicht: false },
     { id: 'nachher', name: 'Nachher', pflicht: false },
     { id: 'lageplan', name: 'Lageplan', pflicht: false }
   ];
   var KAT_NAME = {}; KATS.forEach(function (k) { KAT_NAME[k.id] = k.name; });
+  // Jede Rückfrage hat zwei Antworten, die sagen, was passiert – kein „Passt so“, das man zweierlei lesen kann.
   var FRAGE = {
-    'zwei-saetze': { text: function () { return 'Hier liegen zweimal Tiefenlage-Fotos. Sind das zwei Einsätze?'; }, teilen: true },
-    'passt-zu-zwei': { text: function (n) { return anz(n, 'Foto passt', 'Fotos passen') + ' auch zu einem Einsatz nebenan.'; }, zeigen: true },
-    'weit-ab': { text: function (n) { return anz(n, 'Foto liegt', 'Fotos liegen') + ' etwas abseits, der Ort ist ungenau.'; }, zeigen: true },
-    'ohne-satz': { text: function () { return 'Hier fehlen Tiefenlage-Fotos. Ist das ein eigener Einsatz?'; }, legen: true },
-    'ohne-ort': { text: function (n) { return anz(n, 'Foto hat', 'Fotos haben') + ' keinen Ort. Sortiert ist nur nach der Zeit.'; } }
+    'zwei-saetze': { text: function () { return 'Hier liegen zweimal Tiefenlage-Fotos. Sind das zwei Einsätze?'; }, ja: ['teilen', 'Ja, teilen'], nein: 'Nein, einer' },
+    'passt-zu-zwei': { text: function (n) { return anz(n, 'Foto könnte', 'Fotos könnten') + ' auch zum Einsatz nebenan gehören.'; }, ja: ['zeigen', 'Ansehen'], nein: 'Liegen richtig' },
+    'weit-ab': { text: function (n) { return anz(n, 'Foto liegt', 'Fotos liegen') + ' etwas abseits, der Ort ist ungenau.'; }, ja: ['zeigen', 'Ansehen'], nein: 'Gehören dazu' },
+    'ohne-satz': { text: function () { return 'Gehören diese Fotos zu einem anderen Einsatz?'; }, ja: ['legen', 'Ja, zusammenlegen'], nein: 'Nein, eigener Einsatz' },
+    'ohne-ort': { text: function (n) { return anz(n, 'Foto hat', 'Fotos haben') + ' keinen Ort. Sortiert ist nur nach der Zeit.'; }, nein: 'Verstanden' }
   };
   function anz(n, eins, viele) { return n === 1 ? '1 ' + eins : n + ' ' + viele; }
 
@@ -78,16 +81,32 @@
       erstellt: new Date().toISOString(), modell: st.modell,
       einsaetze: st.einsaetze.map(function (e) { return { id: e.id, fest: e.fest, fotos: e.fotos, fragen: e.fragen }; }),
       fotos: fotos, ereignisse: st.protokoll };
-    var name = 'abgabe-protokoll-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
-    var datei = new File([JSON.stringify(inhalt, null, 1)], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [datei] })) {
-      navigator.share({ files: [datei] }).catch(function () {});
-    } else {
-      var a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = name; a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    // Als Text-Datei: Das Teilen-Blatt am iPhone nimmt sie sicher an (AirDrop, Mail, „In Dateien sichern“).
+    var name = 'abgabe-protokoll-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt';
+    var text = JSON.stringify(inhalt, null, 1), datei = new File([text], name, { type: 'text/plain' });
+    function laden() {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
+      melde('Protokoll geladen');
     }
+    var kannTeilen = false;
+    try { kannTeilen = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [datei] })); } catch (e) { kannTeilen = false; }
+    if (kannTeilen) {
+      navigator.share({ files: [datei], title: name }).then(function () { melde('Protokoll geteilt'); }, function (err) {
+        if (err && err.name === 'AbortError') return;          // selbst abgebrochen
+        laden();
+      });
+    } else laden();
   }
   // ---------- Ende Test-Protokoll ----------
+
+  function melde(text) {
+    var el = document.getElementById('meldung');
+    if (!el) { el = document.createElement('div'); el.id = 'meldung'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.innerHTML = ic('haken') + '<span>' + h(text) + '</span>'; el.className = 'an';
+    clearTimeout(melde.t); melde.t = setTimeout(function () { el.className = ''; }, 2600);
+  }
 
   // ---------- Erkennung (eigener Faden; fehlt das Modell, läuft alles ohne) ----------
   var ERK_N = 448, erkW = null, erkWarte = null, erkBereit = null;
@@ -236,9 +255,13 @@
   function stand(e) {
     var fs = fotosVon(e), da = {};
     fs.forEach(function (f) { da[kat(f)] = (da[kat(f)] || 0) + 1; });
-    var fehlt = KATS.filter(function (k) { return k.pflicht && !da[k.id]; }).map(function (k) { return k.name; });
-    var fragen = e.fragen.filter(function (q) { return !st.erledigt[frageKey(e.id, q)]; });
-    return { fehlt: fehlt, fragen: fragen, offen: da.offen || 0, n: fs.filter(function (f) { return !f.raus; }).length, da: da };
+    var unterirdisch = !!da.tiefenlage;
+    var fehlt = unterirdisch ? KATS.filter(function (k) { return k.pflicht && !da[k.id]; }).map(function (k) { return k.name; }) : [];
+    var fragen = e.fragen.filter(function (q) {
+      if (st.erledigt[frageKey(e.id, q)]) return false;
+      return q.art !== 'ohne-satz' || st.einsaetze.length > 1;     // nur fragen, wenn es etwas zum Zusammenlegen gibt
+    });
+    return { fehlt: fehlt, fragen: fragen, offen: da.offen || 0, n: fs.filter(function (f) { return !f.raus; }).length, da: da, unterirdisch: unterirdisch };
   }
 
   // ---------- Handgriffe ----------
@@ -345,11 +368,10 @@
       '<button role="tab" aria-selected="' + nachZeit + '" data-tu="art" data-art="zeit">Nach Zeit</button></div>';
     var fragen = s.fragen.map(function (q, i) {
       var d = FRAGE[q.art]; if (!d) return '';
-      return '<div class="hinweis pruefen">' + ic('frage') + '<div><strong>' + h(d.text(q.fotos.length)) + '</strong><span class="hinweis-knoepfe">' +
-        (d.teilen ? '<button class="knopf klein" data-tu="frage-teilen" data-i="' + i + '">Teilen</button>' : '') +
-        (d.zeigen ? '<button class="knopf klein" data-tu="frage-zeigen" data-i="' + i + '">Ansehen</button>' : '') +
-        (d.legen ? '<button class="knopf klein" data-tu="zusammenlegen">Zusammenlegen</button>' : '') +
-        '<button class="knopf klein still" data-tu="frage-gut" data-i="' + i + '">' + (d.teilen ? 'Nein, einer' : 'Passt so') + '</button></span></div></div>';
+      var ja = !d.ja ? '' : d.ja[0] === 'legen' ? '<button class="knopf klein" data-tu="zusammenlegen">' + d.ja[1] + '</button>' :
+        '<button class="knopf klein" data-tu="frage-' + d.ja[0] + '" data-i="' + i + '">' + d.ja[1] + '</button>';
+      return '<div class="hinweis pruefen">' + ic('frage') + '<div><strong>' + h(d.text(q.fotos.length)) + '</strong><span class="hinweis-knoepfe">' + ja +
+        '<button class="knopf klein" data-tu="frage-gut" data-i="' + i + '">' + d.nein + '</button></span></div></div>';
     }).join('');
     var nah = e.nah && e.nah.length && !s.fragen.length ? '' : '';
     var koerper;
@@ -372,7 +394,11 @@
     } else {
       var gruppen = KATS.map(function (k) {
         var g = fs.filter(function (f) { return kat(f) === k.id; });
-        if (!g.length && !k.pflicht) return '';
+        if (!g.length && !(k.pflicht && s.unterirdisch)) {
+          if (k.id !== 'tiefenlage') return '';
+          // ohne Tiefenlage-Fotos: ruhiger Hinweis statt „fehlt“ – bei einem APL braucht es keine
+          return '<section class="gruppe leer"><h2>Tiefenlage</h2><div class="platz ruhig">Keine. Nötig nur bei Schäden unter der Erde.</div></section>';
+        }
         return '<section class="gruppe' + (g.length ? '' : ' leer') + '"><h2>' + h(k.name) + (g.length ? '' : '<span class="marke fehlt">' + ic('fehlt') + 'fehlt</span>') + '</h2>' +
           (g.length ? '<div class="raster">' + g.map(function (f) { return kachel(f); }).join('') + '</div>' : '<div class="platz">Kein Foto in dieser Kategorie</div>') + '</section>';
       }).join('');
@@ -447,7 +473,8 @@
     else if (tu === 'einsatz-menue' && e) {
       blattListe('Einsatz', [
         '<button class="zeile" data-tu="schneiden"><strong>Einsatz teilen</strong><span>Wenn hier zwei Baustellen zusammen liegen</span></button>',
-        st.einsaetze.length > 1 ? '<button class="zeile" data-tu="zusammenlegen"><strong>Mit einem anderen zusammenlegen</strong></button>' : ''
+        st.einsaetze.length > 1 ? '<button class="zeile" data-tu="zusammenlegen"><strong>Mit einem anderen zusammenlegen</strong></button>' : '',
+        '<button class="zeile" data-tu="protokoll"><strong>Protokoll sichern</strong><span>Für die Auswertung des Tests, ohne Bilder</span></button>'
       ]);
     }
     else if (tu === 'schneiden' && e) { schliesseBlatt(); st.sicht = { name: 'einsatz', id: e.id, art: 'zeit', schneiden: true }; zeichne(); }
@@ -482,7 +509,7 @@
     else if (tu.indexOf('frage-') === 0 && e) {
       var q = stand(e).fragen[+k.dataset.i];
       if (!q) return;
-      if (tu === 'frage-gut') { st.erledigt[frageKey(e.id, q)] = true; notiere('frage', { einsatz: e.id, frage: q.art, antwort: 'passt', fotos: q.fotos }); merkeStand(); zeichne(); }
+      if (tu === 'frage-gut') { st.erledigt[frageKey(e.id, q)] = true; notiere('frage', { einsatz: e.id, frage: q.art, antwort: FRAGE[q.art].nein, fotos: q.fotos }); merkeStand(); zeichne(); }
       else if (tu === 'frage-zeigen') { st.sicht = { name: 'einsatz', id: e.id, art: 'zeit', mark: q.fotos }; zeichne(); }
       else if (tu === 'frage-teilen') { st.sicht = { name: 'einsatz', id: e.id, art: 'zeit', schneiden: true, mark: q.fotos, teil: q.fotos[0] }; zeichne(); }
     }
