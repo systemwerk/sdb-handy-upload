@@ -313,7 +313,7 @@
       zeigeBlatt('<div class="blatt-koerper abgabe-lauf"><h2>Gebe ab …</h2><p class="lauf-text"></p><span class="lauf-balken"><i></i></span><p class="leise">Seite offen lassen. Das iPhone lädt nicht weiter, wenn Safari im Hintergrund ist.</p></div>');
       el = blatt.querySelector('.abgabe-lauf');
     }
-    el.querySelector('.lauf-text').textContent = a.schritt === 'liste' ? 'Schließe ab …' : 'Foto ' + Math.min(a.i + 1, a.n) + ' von ' + a.n;
+    el.querySelector('.lauf-text').textContent = a.schritt === 'liste' ? 'Schließe ab …' : a.i + ' von ' + a.n + ' oben';
     el.querySelector('.lauf-balken i').style.width = Math.round(100 * a.i / a.n) + '%';
   }
   function gibAb(e) {
