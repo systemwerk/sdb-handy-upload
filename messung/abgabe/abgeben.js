@@ -78,6 +78,87 @@
       return zeilen.map(function (z) { return { kennung: z.geraet, oeffentlich: z.oeffentlicher_schluessel, name: z.name || 'Rechner', angelegt: z.angelegt }; });
     });
   }
+  // Für die Fotos zählen nur Rechner: Handys (auch dieses) brauchen sie nicht zu lesen.
+  function rechner() {
+    return geraete().then(function (alle) {
+      var nur = alle.filter(function (g) { return !/^Handy/.test(g.name); });
+      if (!nur.length) throw fehler('Für dein Konto ist noch kein Rechner angemeldet. Öffne am Rechner einmal die Erweiterung (ab Version 8) und melde dich dort an.', 'rechner');
+      return nur;
+    });
+  }
+
+  // ---------- Dieses Handy als Gerät des Kontos (für die Hinweise vom Rechner) ----------
+  // Der Rechner meldet verschlüsselt, was im offenen Vorgang gesucht ist. Damit das Handy das lesen kann, hat es ein
+  // eigenes Schlüsselpaar. Der private Teil ist nicht auslesbar und bleibt im Browser dieses Handys.
+  var HANDY_DB = 'sdb-abgabe-handy';
+  function handyDb(mode, fn) {
+    return new Promise(function (ok, nein) {
+      var auf; try { auf = indexedDB.open(HANDY_DB, 1); } catch (e) { return nein(e); }
+      auf.onupgradeneeded = function () { auf.result.createObjectStore('schluessel'); };
+      auf.onerror = function () { nein(auf.error); };
+      auf.onsuccess = function () {
+        var db = auf.result, tx = db.transaction('schluessel', mode), req = fn(tx.objectStore('schluessel'));
+        tx.oncomplete = function () { db.close(); ok(req ? req.result : undefined); };
+        tx.onerror = tx.onabort = function () { db.close(); nein(tx.error); };
+      };
+    });
+  }
+  var handyLauf = null;
+  function handyGeraet() {
+    if (!handyLauf) handyLauf = handyDb('readonly', function (st) { return st.get('eigen'); }).then(function (da) {
+      if (da && da.privat && da.kennung) return da;
+      return K.erzeugeGeraet().then(function (neu) { return handyDb('readwrite', function (st) { return st.put(neu, 'eigen'); }).then(function () { return neu; }); });
+    }).catch(function (e) { handyLauf = null; throw e; });
+    return handyLauf;
+  }
+  function handyName() {
+    var ua = navigator.userAgent || '';
+    return 'Handy (' + (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Browser') + ')';
+  }
+  // Meldet dieses Handy beim Konto an, falls es dort noch fehlt. Ergebnis: das eigene Gerät.
+  function meldeHandyAn() {
+    return handyGeraet().then(function (eigen) {
+      return token().then(function (t) {
+        return fetch(SUPABASE_URL + '/rest/v1/sdb_geraete?select=geraet&geraet=eq.' + encodeURIComponent(eigen.kennung), { headers: kopf(t) }).then(function (r) {
+          if (!r.ok) throw fehler('Geräte ließen sich nicht lesen (' + r.status + ').', r.status === 404 ? 'datenbank' : 'netz');
+          return r.json();
+        }).then(function (zeilen) {
+          if (Array.isArray(zeilen) && zeilen.length) return eigen;
+          return fetch(SUPABASE_URL + '/rest/v1/sdb_geraete', { method: 'POST', headers: kopf(t, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+            body: JSON.stringify({ geraet: eigen.kennung, oeffentlicher_schluessel: eigen.oeffentlich, name: handyName() }) }).then(function (r) {
+            if (!r.ok && r.status !== 409) throw fehler('Handy ließ sich nicht anmelden (' + r.status + ').', 'netz');
+            return eigen;
+          });
+        });
+      });
+    });
+  }
+  // Liest die Hinweise des Rechners: [{ id, sm, ort, strasse, hausnr, datum, art, lat, lon, pflicht, zeit }], neuester zuerst.
+  // Scheitert etwas (kein Netz, privater Modus ohne Speicher), ist die Liste leer – die Seite geht dann wie bisher.
+  function vorgaenge() {
+    var s = sitzungJetzt;
+    if (!s) return Promise.resolve([]);
+    return meldeHandyAn().then(function (eigen) {
+      return token().then(function (t) {
+        return fetch(SUPABASE_URL + '/storage/v1/object/list/' + BUCKET, { method: 'POST', headers: kopf(t, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ prefix: 'k/' + s.konto, limit: 200, sortBy: { column: 'name', order: 'asc' } }) }).then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (ordner) {
+            var namen = (Array.isArray(ordner) ? ordner : []).filter(function (o) { return o && !o.id && /^vorgang_\d{1,20}$/.test(o.name); }).map(function (o) { return o.name; });
+            return Promise.all(namen.map(function (name) {
+              return fetch(SUPABASE_URL + '/storage/v1/object/' + BUCKET + '/k/' + s.konto + '/' + name + '/v', { headers: kopf(t), cache: 'no-store' })
+                .then(function (r) { if (!r.ok) throw new Error('fehlt'); return r.json(); })
+                .then(function (roh) {
+                  return K.entsiegle(eigen, roh.kopf, s.konto, name).then(K.inhaltsSchluessel)
+                    .then(function (schl) { return K.entschluessele(schl, name, 'v', K.vonB64url(roh.daten)); })
+                    .then(function (klar) { var v = JSON.parse(new TextDecoder().decode(klar)); return v && v.v === 1 && 'vorgang_' + v.id === name ? v : null; });
+                }).catch(function () { return null; });     // nicht für dieses Handy verschlüsselt oder gerade ersetzt
+            }));
+          });
+      });
+    }).then(function (liste) {
+      return liste.filter(Boolean).sort(function (a, b) { return (b.zeit || 0) - (a.zeit || 0); });
+    }, function () { return []; });
+  }
 
   // ---------- Bild aufbereiten: lange Kante 2560, EXIF bleibt, Drehung eingebrannt ----------
   function verkleinere(datei) {
@@ -198,7 +279,7 @@
     if (!s) return Promise.reject(fehler('Bitte anmelden.', 'anmeldung'));
     if (!fotos.length) return Promise.reject(fehler('In diesem Einsatz liegt kein Foto.'));
     melde = melde || function () {};
-    var start = lauf ? Promise.resolve(lauf) : geraete().then(function (g) {
+    var start = lauf ? Promise.resolve(lauf) : rechner().then(function (g) {
       var abgabe = K.neueAbgabeKennung();
       return K.versiegle(g, s.konto, abgabe).then(function (v) {
         return { abgabe: abgabe, schluessel: v.schluessel, kopf: v.kopf, konto: s.konto, fertig: 0, rechner: g.length, eintraege: [] };
@@ -232,7 +313,7 @@
       var kette = Promise.all(laeufer).then(function () { if (abbruch) throw abbruch; });
       return kette.then(function () {
         melde({ i: fotos.length, n: fotos.length, schritt: 'liste' });
-        var liste = { v: 1, erstellt: Date.now(), einsatz: { t0: einsatz.t0, t1: einsatz.t1, lat: einsatz.lat, lon: einsatz.lon }, fotos: l.eintraege };
+        var liste = { v: 1, erstellt: Date.now(), vorgang: einsatz.vorgang || null, einsatz: { t0: einsatz.t0, t1: einsatz.t1, lat: einsatz.lat, lon: einsatz.lon }, fotos: l.eintraege };
         return K.verschluessele(l.schluessel, l.abgabe, 'm', new TextEncoder().encode(JSON.stringify(liste)));
       }).then(function (c) {
         var datei = new TextEncoder().encode(JSON.stringify({ v: 1, kopf: l.kopf, daten: K.b64url(c) }));
@@ -244,6 +325,6 @@
 
   window.SdbAbgeben = {
     sitzung: function () { return sitzungJetzt ? { email: sitzungJetzt.email } : null; },
-    anmelden: anmelden, abmelden: abmelden, geraete: geraete, gibAb: gibAb
+    anmelden: anmelden, abmelden: abmelden, geraete: rechner, gibAb: gibAb, vorgaenge: vorgaenge
   };
 })();
