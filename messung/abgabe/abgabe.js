@@ -1,12 +1,13 @@
-/* Abgabe-Seite · Testlauf
+/* Abgabe-Seite
  *
  * Fotos mit der normalen iPhone-Kamera aufnehmen, hier auswählen – die Seite sortiert sie nach Einsatz und Kategorie.
- * In diesem Testlauf wird nichts hochgeladen und nichts gespeichert: Nach dem Neuladen ist die Seite leer.
+ * Die Seite merkt sich keine Fotos: Nach dem Neuladen ist sie leer. Hochgeladen wird erst mit „Abgeben“, verschlüsselt
+ * für die Rechner des eigenen Kontos (abgeben.js, abgabe-krypto.js).
  */
 (function () {
   'use strict';
 
-  var S = window.SdbSortierer, X = window.SdbExif;
+  var S = window.SdbSortierer, X = window.SdbExif, A = window.SdbAbgeben;
   var app = document.getElementById('app'), blatt = document.getElementById('blatt'), wahl = document.getElementById('wahl');
 
   // Reihenfolge und Namen in der Prüf-Ansicht. Pflicht wie in der Qualitätsprüfung am Rechner (checklist-validator.js,
@@ -38,7 +39,8 @@
     protokoll: [],        // Test-Protokoll
     sicht: { name: 'start' },
     lauf: null,           // { n, i } während des Einlesens
-    modell: 'aus'         // aus · laedt · bereit · fehlt
+    modell: 'aus',        // aus · laedt · bereit · fehlt
+    abgabe: null          // läuft gerade: { id, i, n, schritt, fehler, lauf }
   };
   var urls = {};          // id → Objekt-URL des Vorschaubilds
 
@@ -212,7 +214,7 @@
       var t = x.t || datei.lastModified || Date.now();
       var id = 'f' + t + '-' + datei.size;
       if (st.fotos[id]) { st.lauf.doppelt++; return; }
-      var f = { id: id, name: datei.name, t: t, zeitAusFoto: !!x.t, lat: x.lat, lon: x.lon, hpe: x.hpe, brenn35: x.brenn35,
+      var f = { id: id, name: datei.name, datei: datei, t: t, zeitAusFoto: !!x.t, lat: x.lat, lon: x.lon, hpe: x.hpe, brenn35: x.brenn35,
         weit: !!(x.brenn35 && x.brenn35 < 20), p: null, bild: null, quer: 4 / 3, katAuto: null, katHand: null, raus: false };
       return ladeBild(datei).then(function (b) {
         if (!b) return null;
@@ -261,8 +263,83 @@
       if (st.erledigt[frageKey(e.id, q)]) return false;
       return q.art !== 'ohne-satz' || st.einsaetze.length > 1;     // nur fragen, wenn es etwas zum Zusammenlegen gibt
     });
-    return { fehlt: fehlt, fragen: fragen, offen: da.offen || 0, n: fs.filter(function (f) { return !f.raus; }).length, da: da, unterirdisch: unterirdisch };
+    var drin = fs.filter(function (f) { return !f.raus; }), zuGeben = drin.filter(function (f) { return !f.abgegeben; });
+    return { fehlt: fehlt, fragen: fragen, offen: da.offen || 0, n: drin.length, da: da, unterirdisch: unterirdisch,
+      zuGeben: zuGeben, abgegeben: drin.length > 0 && !zuGeben.length };
   }
+
+  // ---------- Abgeben ----------
+  var KAT_REIHE = { umfeld: 0, vorher: 1, tiefenlage: 2, firmierung: 3, nachher: 4, lageplan: 5, offen: 6 };
+  function mitteVon(fs) {
+    var mit = fs.filter(function (f) { return typeof f.lat === 'number' && typeof f.lon === 'number'; });
+    if (!mit.length) return { lat: null, lon: null };
+    return { lat: mit.reduce(function (a, f) { return a + f.lat; }, 0) / mit.length, lon: mit.reduce(function (a, f) { return a + f.lon; }, 0) / mit.length };
+  }
+  function blattAnmelden(danach, hinweis) {
+    zeigeBlatt('<form class="blatt-koerper" data-form="anmelden" data-danach="' + h(danach || '') + '"><h2>Anmelden</h2>' +
+      '<p>Mit der E-Mail und dem Passwort der Erweiterung. Die Fotos gehen verschlüsselt an deinen Rechner.</p>' +
+      (hinweis ? '<div class="hinweis pruefen">' + ic('frage') + '<div><strong>' + h(hinweis) + '</strong></div></div>' : '') +
+      '<label class="feld"><span>E-Mail</span><input type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>' +
+      '<label class="feld"><span>Passwort</span><input type="password" name="passwort" autocomplete="current-password" required></label>' +
+      '<div class="blatt-reihe"><button type="button" class="knopf still" data-tu="zu">Abbrechen</button><button type="submit" class="knopf haupt">Anmelden</button></div></form>');
+    var erstes = blatt.querySelector('input[name=email]'); if (erstes) erstes.focus();
+  }
+  function blattAbgeben(e) {
+    var s = stand(e), n = s.zuGeben.length;
+    if (!A.sitzung()) return blattAnmelden(e.id);
+    zeigeBlatt('<div class="blatt-koerper"><h2>' + anz(n, 'Foto', 'Fotos') + ' abgeben?</h2><p class="warte">Suche deinen Rechner …</p></div>');
+    A.geraete().then(function (g) {
+      if (st.sicht.name !== 'einsatz' || st.sicht.id !== e.id || !blatt.open) return;
+      var hinweise = '';
+      if (s.fehlt.length) hinweise += '<div class="hinweis pruefen">' + ic('fehlt') + '<div><strong>Es fehlt: ' + h(s.fehlt.join(', ')) + '</strong><span>Du kannst trotzdem abgeben und später nachliefern.</span></div></div>';
+      if (s.offen) hinweise += '<div class="hinweis pruefen">' + ic('frage') + '<div><strong>' + anz(s.offen, 'Foto ist', 'Fotos sind') + ' noch keiner Kategorie zugeordnet.</strong><span>Am Rechner ordnest du sie im Foto-Assistenten zu.</span></div></div>';
+      var rechner = g.length === 1 ? 'Verschlüsselt für deinen Rechner (' + h(g[0].name) + ').' :
+        'Verschlüsselt für ' + g.length + ' Rechner deines Kontos: ' + g.map(function (x) { return h(x.name); }).join(', ') + '.';
+      zeigeBlatt('<div class="blatt-koerper"><h2>' + anz(n, 'Foto', 'Fotos') + ' abgeben?</h2><p>' + rechner + ' Lass die Seite offen, bis alles oben ist.</p>' + hinweise +
+        '<div class="blatt-reihe"><button class="knopf still" data-tu="zu">Abbrechen</button><button class="knopf haupt" data-tu="abgeben-ja">Abgeben</button></div></div>');
+    }, function (err) { zeigeFehler(e, err); });
+  }
+  function zeigeFehler(e, err) {
+    if (err && err.art === 'anmeldung') return blattAnmelden(e.id, err.message);
+    var nochmal = st.abgabe && st.abgabe.lauf;
+    zeigeBlatt('<div class="blatt-koerper"><h2>' + (nochmal ? 'Nicht alles ist oben' : 'Abgeben geht gerade nicht') + '</h2><p>' + h((err && err.message) || 'Unbekannter Fehler') +
+      (nochmal ? ' ' + st.abgabe.lauf.fertig + ' von ' + st.abgabe.n + ' Fotos sind schon oben, sie werden nicht noch einmal geladen.' : '') + '</p>' +
+      '<div class="blatt-reihe"><button class="knopf still" data-tu="abgabe-zu">Schließen</button><button class="knopf haupt" data-tu="abgeben-ja">Noch einmal versuchen</button></div></div>');
+  }
+  function zeichneAbgabe() {
+    var a = st.abgabe; if (!a) return;
+    var el = blatt.querySelector('.abgabe-lauf');
+    if (!el) {
+      zeigeBlatt('<div class="blatt-koerper abgabe-lauf"><h2>Gebe ab …</h2><p class="lauf-text"></p><span class="lauf-balken"><i></i></span><p class="leise">Seite offen lassen. Das iPhone lädt nicht weiter, wenn Safari im Hintergrund ist.</p></div>');
+      el = blatt.querySelector('.abgabe-lauf');
+    }
+    el.querySelector('.lauf-text').textContent = a.schritt === 'liste' ? 'Schließe ab …' : 'Foto ' + Math.min(a.i + 1, a.n) + ' von ' + a.n;
+    el.querySelector('.lauf-balken i').style.width = Math.round(100 * a.i / a.n) + '%';
+  }
+  function gibAb(e) {
+    var vorher = st.abgabe && st.abgabe.id === e.id ? st.abgabe : null;
+    var fs = vorher ? vorher.fotos : stand(e).zuGeben.slice().sort(function (a, b) { return (KAT_REIHE[kat(a)] - KAT_REIHE[kat(b)]) || (a.t - b.t); });
+    if (!fs.length) return;
+    var m = mitteVon(fs);
+    st.abgabe = { id: e.id, i: vorher && vorher.lauf ? vorher.lauf.fertig : 0, n: fs.length, schritt: 'foto', fotos: fs, lauf: vorher ? vorher.lauf : null };
+    zeichneAbgabe();
+    var daten = fs.map(function (f) { return { datei: f.datei, bild: f.bild, name: f.name, t: f.t, lat: f.lat, lon: f.lon, hpe: f.hpe, kat: kat(f) }; });
+    A.gibAb({ t0: e.t0, t1: e.t1, lat: m.lat, lon: m.lon }, daten, st.abgabe.lauf, function (x) {
+      if (!st.abgabe) return; st.abgabe.i = x.i; st.abgabe.schritt = x.schritt; zeichneAbgabe();
+    }).then(function (r) {
+      fs.forEach(function (f) { f.abgegeben = true; });
+      st.abgabe = null;
+      notiere('abgegeben', { einsatz: e.id, fotos: r.n, rechner: r.rechner });
+      zeigeBlatt('<div class="blatt-koerper fertig"><div class="fertig-zeichen">' + ic('haken') + '</div><h2>Abgegeben</h2>' +
+        '<p>' + anz(r.n, 'Foto liegt', 'Fotos liegen') + ' für deinen Rechner bereit. Im Foto-Assistenten stehen sie unter „Vom Handy“.</p>' +
+        '<button class="knopf haupt breit" data-tu="abgabe-zu">Fertig</button></div>');
+      zeichneHinten();
+    }, function (err) {
+      if (st.abgabe) st.abgabe.lauf = err.lauf || st.abgabe.lauf;
+      zeigeFehler(e, err);
+    });
+  }
+  function zeichneHinten() { var offen = blatt.open; zeichne(); if (offen && !blatt.open) blatt.showModal(); }
 
   // ---------- Handgriffe ----------
   function setzeKat(f, ziel) {
@@ -320,7 +397,7 @@
       '<h1>Fotos sortieren</h1>' +
       '<p>Wähle alle Fotos aus, auch von mehreren Baustellen. Die Seite ordnet sie nach Einsatz und Kategorie.</p>' +
       '<button class="knopf haupt gross" data-tu="waehlen">' + ic('fotos') + '<span>Fotos auswählen</span></button>' +
-      '<p class="leise">Testlauf: Es wird nichts hochgeladen und nichts gespeichert.</p>' +
+      '<p class="leise">Die Seite merkt sich nichts. Hochgeladen wird erst, wenn du „Abgeben“ antippst.</p>' +
       '</section>';
   }
 
@@ -340,7 +417,8 @@
     var modell = !st.lauf && st.modell === 'fehlt' ? '<div class="hinweis pruefen">' + ic('frage') + '<div><strong>Die Erkennung ließ sich nicht laden.</strong><span>Sortiert ist nur nach Ort und Zeit. Die Kategorien ordnest du von Hand zu.</span></div></div>' : '';
     var karten = e.map(function (x) {
       var s = stand(x), sp = spanne(x), fs = fotosVon(x).filter(function (f) { return !f.raus; });
-      var marke = s.fehlt.length ? '<span class="marke fehlt">' + ic('fehlt') + s.fehlt.length + ' fehlt</span>' :
+      var marke = s.abgegeben ? '<span class="marke fertig">' + ic('haken') + 'Abgegeben</span>' :
+        s.fehlt.length ? '<span class="marke fehlt">' + ic('fehlt') + s.fehlt.length + ' fehlt</span>' :
         (s.fragen.length || s.offen) ? '<span class="marke pruefen">' + ic('frage') + 'prüfen</span>' :
           '<span class="marke gut">' + ic('haken') + 'Nichts offen</span>';
       var streifen = fs.slice(0, 5).map(function (f) { return '<i style="background-image:url(' + url(f) + ')"></i>'; }).join('');
@@ -355,7 +433,7 @@
   }
 
   function kachel(f, art) {
-    return '<button class="kachel' + (art ? ' ' + art : '') + '" data-tu="foto" data-foto="' + h(f.id) + '" style="aspect-ratio:' + (art === 'klein' ? 1 : (f.quer >= 1 ? '4/3' : '3/4')) + '" aria-label="Foto ' + uhr(f.t) + '">' +
+    return '<button class="kachel' + (art ? ' ' + art : '') + '" data-tu="foto" data-foto="' + h(f.id) + '" aria-label="Foto ' + uhr(f.t) + '">' +
       (f.bild ? '<img src="' + url(f) + '" alt="" loading="lazy" decoding="async">' : '<span class="kachel-leer">' + ic('fotos') + '</span>') + '</button>';
   }
 
@@ -397,15 +475,26 @@
         if (!g.length && !(k.pflicht && s.unterirdisch)) {
           if (k.id !== 'tiefenlage') return '';
           // ohne Tiefenlage-Fotos: ruhiger Hinweis statt „fehlt“ – bei einem APL braucht es keine
-          return '<section class="gruppe leer"><h2>Tiefenlage</h2><div class="platz ruhig">Keine. Nötig nur bei Schäden unter der Erde.</div></section>';
+          return '<section class="block ruhig">' + ic('k-tiefenlage') + '<div><b>Tiefenlage</b><span>Keine. Nötig nur bei Schäden unter der Erde.</span></div></section>';
         }
-        return '<section class="gruppe' + (g.length ? '' : ' leer') + '"><h2>' + h(k.name) + (g.length ? '' : '<span class="marke fehlt">' + ic('fehlt') + 'fehlt</span>') + '</h2>' +
-          (g.length ? '<div class="raster">' + g.map(function (f) { return kachel(f); }).join('') + '</div>' : '<div class="platz">Kein Foto in dieser Kategorie</div>') + '</section>';
+        // „Wand“ (Tims Wahl vom 18.12.2026): Jede Kategorie ist ein eigener Block, die Fotos füllen ihn ganz,
+        // der Name liegt als Schild auf dem ersten Bild. Kein Foto wird versteckt. Fehlt ein Pflicht-Foto,
+        // steht an seiner Stelle ein eigener Block, der die Fotoauswahl öffnet.
+        if (!g.length) return '<button class="block luecke" data-tu="waehlen" aria-label="' + h(k.name) + ' fehlt. Foto hinzufügen">' +
+          '<span class="luecke-zeichen">' + ic('k-' + k.id) + '</span><span class="luecke-text"><b>' + ic('fehlt') + h(k.name) + ' fehlt</b><span>Foto hinzufügen</span></span>' +
+          '<span class="luecke-plus">' + ic('plus') + '</span></button>';
+        return '<section class="block"><h2 class="schild">' + ic('k-' + k.id) + h(k.name) + '<i class="zahl">' + g.length + '</i></h2>' +
+          '<div class="raster">' + g.map(function (f) { return kachel(f); }).join('') + '</div></section>';
       }).join('');
       var offen = fs.filter(function (f) { return kat(f) === 'offen'; }), raus = fs.filter(function (f) { return f.raus; });
-      var offenHtml = offen.length ? '<section class="gruppe"><h2>Noch zuordnen<span class="marke pruefen">' + ic('frage') + offen.length + '</span></h2><div class="raster">' + offen.map(function (f) { return kachel(f); }).join('') + '</div></section>' : '';
+      var offenHtml = offen.length ? '<section class="block"><h2 class="schild pruefen">' + ic('frage') + 'Noch zuordnen<i class="zahl">' + offen.length + '</i></h2><div class="raster">' + offen.map(function (f) { return kachel(f); }).join('') + '</div></section>' : '';
       var rausHtml = raus.length ? '<details class="gruppe raus"><summary>Aussortiert (' + raus.length + ')</summary><div class="raster">' + raus.map(function (f) { return kachel(f); }).join('') + '</div></details>' : '';
-      koerper = offenHtml + gruppen + rausHtml;
+      var offenText = s.fehlt.length ? '<span class="warn">' + ic('fehlt') + (s.fehlt.length === 1 ? '1 Kategorie fehlt' : s.fehlt.length + ' Kategorien fehlen') + '</span>' :
+        offen.length ? '<span class="warn">' + ic('frage') + anz(offen.length, 'Foto', 'Fotos') + ' ohne Kategorie</span>' : '<span class="gut">' + ic('haken') + 'Nichts offen</span>';
+      var fuss = s.abgegeben ? '<div class="fuss schwebt fertig"><div class="fuss-text gut">' + ic('haken') + '<span>Abgegeben. Am Rechner im Foto-Assistenten übernehmen.</span></div></div>' :
+        '<div class="fuss schwebt"><div class="fuss-stand"><b>' + (s.zuGeben.length < s.n ? anz(s.zuGeben.length, 'neues Foto', 'neue Fotos') : anz(s.n, 'Foto', 'Fotos')) + '</b>' + offenText + '</div>' +
+        '<button class="knopf haupt" data-tu="abgeben"' + (s.zuGeben.length ? '' : ' disabled') + '><span>Abgeben</span></button></div>';
+      koerper = offenHtml + gruppen + rausHtml + fuss;
     }
     return kopf + fragen + nah + schalter + koerper;
   }
@@ -440,7 +529,7 @@
   // ---------- Bedienung ----------
   document.addEventListener('click', function (ev) {
     var k = ev.target.closest('[data-tu]');
-    if (!k) { if (ev.target === blatt) schliesseBlatt(); return; }
+    if (!k) { if (ev.target === blatt && !blatt.querySelector('.abgabe-lauf')) schliesseBlatt(); return; }
     var tu = k.dataset.tu, s = st.sicht, e = s.name === 'einsatz' ? einsatz(s.id) : null, f = k.dataset.foto ? st.fotos[k.dataset.foto] : null;
 
     if (tu === 'waehlen') { schliesseBlatt(); wahl.value = ''; wahl.click(); }
@@ -456,11 +545,18 @@
     else if (tu === 'menue') {
       blattListe('Mehr', [
         '<button class="zeile" data-tu="waehlen"><strong>Weitere Fotos auswählen</strong></button>',
+        A.sitzung() ? '<button class="zeile" data-tu="abmelden"><strong>Abmelden</strong><span>' + h(A.sitzung().email) + '</span></button>' :
+          '<button class="zeile" data-tu="anmelden"><strong>Anmelden</strong><span>Zum Abgeben an deinen Rechner</span></button>',
         '<button class="zeile" data-tu="protokoll"><strong>Protokoll sichern</strong><span>Für die Auswertung des Tests, ohne Bilder</span></button>',
         '<button class="zeile warn" data-tu="leeren"><strong>Alles leeren</strong><span>Die Fotos in der Galerie bleiben</span></button>'
       ]);
     }
     else if (tu === 'protokoll') { schliesseBlatt(); protokollDatei(); }
+    else if (tu === 'anmelden') blattAnmelden('');
+    else if (tu === 'abmelden') { A.abmelden(); schliesseBlatt(); melde('Abgemeldet'); }
+    else if (tu === 'abgeben' && e) blattAbgeben(e);
+    else if (tu === 'abgeben-ja' && e) gibAb(e);
+    else if (tu === 'abgabe-zu') { if (st.abgabe && !st.abgabe.lauf) st.abgabe = null; schliesseBlatt(); zeichne(); }
     else if (tu === 'leeren') {
       zeigeBlatt('<div class="blatt-koerper"><h2>Alles leeren?</h2><p>Die Seite vergisst alle Fotos und deine Zuordnungen. In deiner Galerie bleibt alles, wie es ist.</p>' +
         '<div class="blatt-reihe"><button class="knopf still" data-tu="zu">Abbrechen</button><button class="knopf haupt" data-tu="leeren-ja">Leeren</button></div></div>');
@@ -514,7 +610,24 @@
       else if (tu === 'frage-teilen') { st.sicht = { name: 'einsatz', id: e.id, art: 'zeit', schneiden: true, mark: q.fotos, teil: q.fotos[0] }; zeichne(); }
     }
   });
-  blatt.addEventListener('cancel', function () { blatt.innerHTML = ''; });
+  // Während des Hochladens bleibt das Blatt zu (kein Wegwischen mit Esc), sonst sieht man den Stand nicht mehr.
+  blatt.addEventListener('cancel', function (ev) { if (blatt.querySelector('.abgabe-lauf')) { ev.preventDefault(); return; } blatt.innerHTML = ''; });
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target.closest('[data-form=anmelden]');
+    if (!form) return;
+    ev.preventDefault();
+    var knopf = form.querySelector('[type=submit]'), danach = form.dataset.danach;
+    knopf.disabled = true; knopf.textContent = 'Melde an …';
+    A.anmelden(form.email.value, form.passwort.value).then(function () {
+      form.passwort.value = '';
+      var e = danach ? einsatz(danach) : null;
+      if (e && st.sicht.name === 'einsatz' && st.sicht.id === e.id) blattAbgeben(e); else { schliesseBlatt(); melde('Angemeldet'); }
+    }, function (err) {
+      knopf.disabled = false; knopf.textContent = 'Anmelden';
+      var alt = form.querySelector('.hinweis'); if (alt) alt.remove();
+      form.querySelector('p').insertAdjacentHTML('afterend', '<div class="hinweis pruefen" role="alert">' + ic('fehlt') + '<div><strong>' + h(err.message) + '</strong></div></div>');
+    });
+  });
   wahl.addEventListener('change', function () { lies(wahl.files); });
 
   // ---------- Prüf-Haken (für den Test im Browser; erfundene Fotos ohne Dateien) ----------
@@ -532,7 +645,7 @@
           return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.8); }).then(function (b) {
             var id = 'f' + d.t + '-' + i;
             st.fotos[id] = { id: id, name: 'demo', t: d.t, zeitAusFoto: true, lat: d.lat, lon: d.lon, hpe: d.hpe, brenn35: d.weit ? 14 : 24, weit: !!d.weit,
-              p: d.p || null, bild: b, quer: c.width / c.height, katAuto: null, katHand: null, raus: false };
+              p: d.p || null, bild: b, datei: new File([b], 'demo-' + (i + 1) + '.jpg', { type: 'image/jpeg', lastModified: d.t }), quer: c.width / c.height, katAuto: null, katHand: null, raus: false };
           });
         });
       });
