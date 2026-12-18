@@ -1,0 +1,10 @@
+{
+  "name": "Fotos abgeben",
+  "short_name": "Fotos abgeben",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#2563eb",
+  "icons": [{ "src": "app-icon.png", "sizes": "180x180", "type": "image/png" }]
+}
