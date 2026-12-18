@@ -224,3 +224,22 @@ details.raus .raster { grid-template-columns: repeat(3, 1fr); opacity: .7; }
 .fuss-stand .ic { width: 15px; height: 15px; stroke-width: 2.2; }
 .fuss-stand .warn { color: var(--fehlt); }
 .fuss-stand .gut { color: var(--gut); }
+
+/* ---------- Gesucht: was am Rechner offen ist ---------- */
+.gesucht { display: flex; gap: 12px; align-items: flex-start; text-align: left; background: var(--blau-hell); border-radius: var(--rund); padding: 14px; }
+.gesucht-zeichen { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--blau); color: #fff; display: grid; place-items: center; }
+.gesucht-zeichen .ic { width: 20px; height: 20px; }
+.gesucht > div { min-width: 0; display: grid; gap: 2px; }
+.gesucht-kopf { font-size: 13px; font-weight: 600; color: var(--text2); }
+.gesucht b { font-size: 19px; line-height: 1.25; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.gesucht span { font-size: 15px; color: var(--text2); }
+.gesucht.klein { margin: 0 8px 10px; padding: 10px 12px; }
+.gesucht.klein b { font-size: 16px; }
+.gesucht.klein .gesucht-zeichen { width: 30px; height: 30px; }
+.karte-vorgang { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--blau); margin: -6px 0 12px; text-align: left; }
+.karte-vorgang .ic { width: 16px; height: 16px; flex: none; }
+.hinweis.home { margin: 6px 0 0; text-align: left; }
+
+/* ---------- Anmelden: oben, damit die Tastatur die Felder nicht verdeckt ---------- */
+.blatt.oben { margin-top: 0; margin-bottom: auto; border-radius: 0 0 20px 20px; padding-top: env(safe-area-inset-top); }
+.blatt.oben .blatt-koerper { padding-bottom: 16px; }
