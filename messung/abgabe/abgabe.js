@@ -40,7 +40,9 @@
     sicht: { name: 'start' },
     lauf: null,           // { n, i } während des Einlesens
     modell: 'aus',        // aus · laedt · bereit · fehlt
-    abgabe: null          // läuft gerade: { id, i, n, schritt, fehler, lauf }
+    abgabe: null,         // läuft gerade: { id, i, n, schritt, fehler, lauf }
+    vorgaenge: [],        // Hinweise vom Rechner: was im offenen Vorgang gesucht ist
+    abgabeFertig: null    // Einsatz, der gerade abgegeben wurde (bis das Blatt zu ist)
   };
   var urls = {};          // id → Objekt-URL des Vorschaubilds
 
@@ -59,6 +61,71 @@
   function url(f) { if (!urls[f.id] && f.bild) urls[f.id] = URL.createObjectURL(f.bild); return urls[f.id] || ''; }
   function kat(f) { return f.raus ? 'raus' : (f.katHand || f.katAuto || 'offen'); }
   function frageKey(eid, q) { return q.art + '|' + q.fotos.slice().sort().join(','); }
+
+  // ---------- Hinweise vom Rechner: was gesucht ist ----------
+  // Die Erweiterung meldet verschlüsselt, welcher Vorgang am Rechner offen ist (Straße, Ort, Tag der Feststellung,
+  // Schadensart, verlangte Kategorien). Die Seite zeigt das als „Gesucht“ und ordnet die Einsätze danach zu.
+  var TAG = 24 * 3600 * 1000;
+  function tagVon(text) {
+    var m = /(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(String(text || ''));
+    if (m) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]).getTime();
+    m = /(\d{4})-(\d{2})-(\d{2})/.exec(String(text || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null;
+  }
+  function tagesAnfang(t) { var d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  function meter(a, b) {
+    var R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    var x = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.pow(Math.sin(dLon / 2), 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function adresse(v) { return [[v.strasse, v.hausnr].filter(Boolean).join(' '), v.ort].filter(Boolean).join(', '); }
+  function tagText(v) { var t = tagVon(v.datum); return t ? datum(t) : ''; }
+  // Wie gut passt ein Einsatz zu einem Vorgang? 3 = am Schadensort, 2 = am Tag der Feststellung, 1 = einen Tag daneben
+  function passung(e, v) {
+    var fs = fotosVon(e), m = mitteVon(fs);
+    if (typeof v.lat === 'number' && typeof v.lon === 'number' && m.lat !== null && meter(m, v) <= 150) return 3;
+    var t = tagVon(v.datum); if (!t || !fs.length) return 0;
+    var a = tagesAnfang(e.t0), b = tagesAnfang(e.t1);
+    return t >= a && t <= b ? 2 : (t >= a - TAG && t <= b + TAG ? 1 : 0);
+  }
+  function ordneZu() {
+    st.einsaetze.forEach(function (e) {
+      var beste = null, wert = 0;
+      st.vorgaenge.forEach(function (v) { var p = passung(e, v); if (p > wert) { wert = p; beste = v; } });
+      e.vorgang = beste;
+    });
+  }
+  var vorgangZeit = 0;
+  function ladeVorgaenge() {
+    if (!A.sitzung() || !A.vorgaenge) return Promise.resolve();
+    vorgangZeit = Date.now();
+    return A.vorgaenge().then(function (liste) {
+      var vorher = JSON.stringify(st.vorgaenge);
+      st.vorgaenge = liste || [];
+      if (JSON.stringify(st.vorgaenge) === vorher) return;
+      ordneZu();
+      if (!blatt.open && !st.lauf) { var y = window.scrollY; st.sicht.y = y; zeichne(); st.sicht.y = 0; }
+    });
+  }
+  function htmlGesucht(v, klein) {
+    var adr = adresse(v), tag = tagText(v), pfl = Array.isArray(v.pflicht) ? v.pflicht.map(function (id) { return KAT_NAME[id]; }).filter(Boolean) : null;
+    return '<section class="gesucht' + (klein ? ' klein' : '') + '"><span class="gesucht-zeichen">' + ic('ort') + '</span><div>' +
+      '<span class="gesucht-kopf">Am Rechner offen</span>' +
+      '<b>' + h(adr || (v.sm ? 'SM ' + v.sm : 'Vorgang ' + v.id)) + '</b>' +
+      (tag || v.art ? '<span>' + [tag ? 'Festgestellt am ' + tag : '', h(v.art || '')].filter(Boolean).join(' · ') + '</span>' : '') +
+      (klein ? '' : (pfl ? '<span>' + (pfl.length ? 'Nötig: ' + h(pfl.join(', ')) : 'Keine Pflicht-Fotos') + '</span>' : '') +
+        (adr && v.sm ? '<span class="leise">SM ' + h(v.sm) + '</span>' : '')) +
+      '</div></section>';
+  }
+  // „Zum Home-Bildschirm“: einmal zeigen, bis man es wegtippt. In der abgelegten App selbst nie.
+  function htmlHome() {
+    var alsApp = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches), weg = false;
+    try { weg = localStorage.getItem('sdb_abgabe_home_weg') === '1'; } catch (e) { /* privater Modus */ }
+    if (alsApp || weg) return '';
+    return '<div class="hinweis home">' + ic('plus') + '<div><strong>Als App auf den Home-Bildschirm</strong>' +
+      '<span>In Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Dort einmal neu anmelden.</span>' +
+      '<span class="hinweis-knoepfe"><button class="knopf klein" data-tu="home-weg">Verstanden</button></span></div></div>';
+  }
 
   // ---------- Kein Speicher ----------
   // Tims Entscheidung vom 18.12.2026: Die Seite merkt sich nichts. Was ausgewählt ist, wird jetzt geprüft;
@@ -202,10 +269,15 @@
       kette = kette.then(function () { return liesEins(datei); }).then(function () { st.lauf.i++; zeichneLauf(); });
     });
     kette.then(function () {
-      var neu = st.lauf.neu.length, dop = st.lauf.doppelt;
+      var neuListe = st.lauf.neu.slice(), neu = neuListe.length, dop = st.lauf.doppelt;
       st.lauf = null;
       sortiere();
       notiere('auswahl', { gewaehlt: liste.length, neu: neu, doppelt: dop, modell: st.modell });
+      // Direkt in den Einsatz mit den neuen Fotos – nicht in der Liste stehen bleiben und suchen (Tims Wunsch).
+      var neueIds = {}; neuListe.forEach(function (id) { neueIds[id] = true; });
+      var ziel = st.einsaetze.map(function (e) { return { e: e, n: e.fotos.filter(function (id) { return neueIds[id]; }).length }; })
+        .filter(function (x) { return x.n; }).sort(function (a, b) { return (b.e.vorgang ? 1 : 0) - (a.e.vorgang ? 1 : 0) || b.n - a.n || b.e.t0 - a.e.t0; })[0];
+      if (ziel) st.sicht = { name: 'einsatz', id: ziel.e.id, art: 'kat' };
       merkeStand(); zeichne();
     });
   }
@@ -237,6 +309,7 @@
       return { id: e.id, fest: e.fest, fotos: e.fotos, fragen: e.fragen, nah: e.nah, t0: e.t0, t1: e.t1, ort: !!e.mitte };
     });
     st.einsaetze.forEach(kategorisiere);
+    ordneZu();
   }
   function kategorisiere(e) {
     var k = S.kategorien(fotosVon(e));
@@ -258,13 +331,16 @@
     var fs = fotosVon(e), da = {};
     fs.forEach(function (f) { da[kat(f)] = (da[kat(f)] || 0) + 1; });
     var unterirdisch = !!da.tiefenlage;
-    var fehlt = unterirdisch ? KATS.filter(function (k) { return k.pflicht && !da[k.id]; }).map(function (k) { return k.name; }) : [];
+    // Kennt die Seite den Vorgang vom Rechner, gilt dessen Liste (z. B. totes Kabel: weniger Kategorien).
+    var vom = e.vorgang && Array.isArray(e.vorgang.pflicht) ? e.vorgang.pflicht : null, braucht = {};
+    KATS.forEach(function (k) { braucht[k.id] = vom ? vom.indexOf(k.id) >= 0 : (k.pflicht && unterirdisch); });
+    var fehlt = KATS.filter(function (k) { return braucht[k.id] && !da[k.id]; }).map(function (k) { return k.name; });
     var fragen = e.fragen.filter(function (q) {
       if (st.erledigt[frageKey(e.id, q)]) return false;
       return q.art !== 'ohne-satz' || st.einsaetze.length > 1;     // nur fragen, wenn es etwas zum Zusammenlegen gibt
     });
     var drin = fs.filter(function (f) { return !f.raus; }), zuGeben = drin.filter(function (f) { return !f.abgegeben; });
-    return { fehlt: fehlt, fragen: fragen, offen: da.offen || 0, n: drin.length, da: da, unterirdisch: unterirdisch,
+    return { fehlt: fehlt, fragen: fragen, offen: da.offen || 0, n: drin.length, da: da, unterirdisch: unterirdisch, braucht: braucht, vom: !!vom,
       zuGeben: zuGeben, abgegeben: drin.length > 0 && !zuGeben.length };
   }
 
@@ -276,12 +352,13 @@
     return { lat: mit.reduce(function (a, f) { return a + f.lat; }, 0) / mit.length, lon: mit.reduce(function (a, f) { return a + f.lon; }, 0) / mit.length };
   }
   function blattAnmelden(danach, hinweis) {
+    // Oben statt unten: So schiebt sich die Tastatur nicht über die Felder (Tims Befund vom 19.12.2026).
     zeigeBlatt('<form class="blatt-koerper" data-form="anmelden" data-danach="' + h(danach || '') + '"><h2>Anmelden</h2>' +
-      '<p>Mit der E-Mail und dem Passwort der Erweiterung. Die Fotos gehen verschlüsselt an deinen Rechner.</p>' +
+      '<p>Mit E-Mail und Passwort der Erweiterung.</p>' +
       (hinweis ? '<div class="hinweis pruefen">' + ic('frage') + '<div><strong>' + h(hinweis) + '</strong></div></div>' : '') +
       '<label class="feld"><span>E-Mail</span><input type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>' +
       '<label class="feld"><span>Passwort</span><input type="password" name="passwort" autocomplete="current-password" required></label>' +
-      '<div class="blatt-reihe"><button type="button" class="knopf still" data-tu="zu">Abbrechen</button><button type="submit" class="knopf haupt">Anmelden</button></div></form>');
+      '<div class="blatt-reihe"><button type="button" class="knopf still" data-tu="zu">Abbrechen</button><button type="submit" class="knopf haupt">Anmelden</button></div></form>', true);
     var erstes = blatt.querySelector('input[name=email]'); if (erstes) erstes.focus();
   }
   function blattAbgeben(e) {
@@ -324,14 +401,14 @@
     st.abgabe = { id: e.id, i: vorher && vorher.lauf ? vorher.lauf.fertig : 0, n: fs.length, schritt: 'foto', fotos: fs, lauf: vorher ? vorher.lauf : null };
     zeichneAbgabe();
     var daten = fs.map(function (f) { return { datei: f.datei, bild: f.bild, name: f.name, t: f.t, lat: f.lat, lon: f.lon, hpe: f.hpe, kat: kat(f) }; });
-    A.gibAb({ t0: e.t0, t1: e.t1, lat: m.lat, lon: m.lon }, daten, st.abgabe.lauf, function (x) {
+    A.gibAb({ t0: e.t0, t1: e.t1, lat: m.lat, lon: m.lon, vorgang: e.vorgang ? e.vorgang.id : null }, daten, st.abgabe.lauf, function (x) {
       if (!st.abgabe) return; st.abgabe.i = x.i; st.abgabe.schritt = x.schritt; zeichneAbgabe();
     }).then(function (r) {
       fs.forEach(function (f) { f.abgegeben = true; });
-      st.abgabe = null;
+      st.abgabe = null; st.abgabeFertig = e.id;
       notiere('abgegeben', { einsatz: e.id, fotos: r.n, rechner: r.rechner });
       zeigeBlatt('<div class="blatt-koerper fertig"><div class="fertig-zeichen">' + ic('haken') + '</div><h2>Abgegeben</h2>' +
-        '<p>' + anz(r.n, 'Foto liegt', 'Fotos liegen') + ' für deinen Rechner bereit. Im Foto-Assistenten stehen sie unter „Vom Handy“.</p>' +
+        '<p>' + anz(r.n, 'Foto taucht', 'Fotos tauchen') + ' am Rechner von selbst im Foto-Assistenten auf.</p>' +
         '<button class="knopf haupt breit" data-tu="abgabe-zu">Fertig</button></div>');
       zeichneHinten();
     }, function (err) {
@@ -392,12 +469,14 @@
   }
 
   function htmlStart() {
+    var gesucht = st.vorgaenge.slice(0, 3).map(function (v) { return htmlGesucht(v); }).join('');
+    var konto = A.sitzung() ? '' : '<button class="knopf still" data-tu="anmelden">Anmelden und sehen, was gesucht ist</button>';
     return '<section class="start">' +
       '<div class="start-zeichen">' + ic('fotos') + '</div>' +
-      '<h1>Fotos sortieren</h1>' +
-      '<p>Wähle alle Fotos aus, auch von mehreren Baustellen. Die Seite ordnet sie nach Einsatz und Kategorie.</p>' +
-      '<button class="knopf haupt gross" data-tu="waehlen">' + ic('fotos') + '<span>Fotos auswählen</span></button>' +
-      '<p class="leise">Die Seite merkt sich nichts. Hochgeladen wird erst, wenn du „Abgeben“ antippst.</p>' +
+      '<h1>Fotos abgeben</h1>' +
+      (gesucht || '<p>Wähle alle Fotos aus, auch von mehreren Baustellen. Die Seite ordnet sie nach Einsatz und Kategorie.</p>') +
+      '<button class="knopf haupt gross" data-tu="waehlen">' + ic('fotos') + '<span>Fotos auswählen</span></button>' + konto +
+      htmlHome() +
       '</section>';
   }
 
@@ -410,7 +489,7 @@
   }
 
   function htmlListe() {
-    var e = st.einsaetze.slice().sort(function (a, b) { return b.t0 - a.t0; });
+    var e = st.einsaetze.slice().sort(function (a, b) { return (b.vorgang ? 1 : 0) - (a.vorgang ? 1 : 0) || b.t0 - a.t0; });
     var kopf = '<header class="kopf"><h1>Einsätze</h1><button class="rund" data-tu="menue" aria-label="Mehr">' + ic('mehr') + '</button></header>';
     var lauf = st.lauf ? '<div class="lauf" id="lauf"><span class="lauf-text">Lese Foto 1 von ' + st.lauf.n + '</span><span class="lauf-balken"><i></i></span></div>' +
       '<div class="raster klein" id="eingang"></div>' : '';
@@ -425,6 +504,7 @@
       return '<button class="karte" data-tu="oeffnen" data-id="' + h(x.id) + '">' +
         '<span class="karte-kopf"><span class="karte-tag">' + sp.tag + '</span>' + marke + '</span>' +
         '<span class="karte-zeile">' + (sp.zeit ? sp.zeit + ' · ' : '') + anz(s.n, 'Foto', 'Fotos') + '</span>' +
+        (x.vorgang ? '<span class="karte-vorgang">' + ic('ort') + h(adresse(x.vorgang) || 'SM ' + x.vorgang.sm) + '</span>' : '') +
         '<span class="streifen">' + streifen + (fs.length > 5 ? '<b>+' + (fs.length - 5) + '</b>' : '') + '</span>' +
         '</button>';
     }).join('');
@@ -472,8 +552,8 @@
     } else {
       var gruppen = KATS.map(function (k) {
         var g = fs.filter(function (f) { return kat(f) === k.id; });
-        if (!g.length && !(k.pflicht && s.unterirdisch)) {
-          if (k.id !== 'tiefenlage') return '';
+        if (!g.length && !s.braucht[k.id]) {
+          if (k.id !== 'tiefenlage' || s.vom) return '';
           // ohne Tiefenlage-Fotos: ruhiger Hinweis statt „fehlt“ – bei einem APL braucht es keine
           return '<section class="block ruhig">' + ic('k-tiefenlage') + '<div><b>Tiefenlage</b><span>Keine. Nötig nur bei Schäden unter der Erde.</span></div></section>';
         }
@@ -496,11 +576,12 @@
         '<button class="knopf haupt" data-tu="abgeben"' + (s.zuGeben.length ? '' : ' disabled') + '><span>Abgeben</span></button></div>';
       koerper = offenHtml + gruppen + rausHtml + fuss;
     }
-    return kopf + fragen + nah + schalter + koerper;
+    return kopf + (e.vorgang ? htmlGesucht(e.vorgang, true) : '') + fragen + nah + schalter + koerper;
   }
 
   // ---------- Blätter ----------
-  function zeigeBlatt(html) {
+  function zeigeBlatt(html, oben) {
+    blatt.classList.toggle('oben', !!oben);
     blatt.innerHTML = html;
     if (!blatt.open) blatt.showModal();
   }
@@ -556,7 +637,22 @@
     else if (tu === 'abmelden') { A.abmelden(); schliesseBlatt(); melde('Abgemeldet'); }
     else if (tu === 'abgeben' && e) blattAbgeben(e);
     else if (tu === 'abgeben-ja' && e) gibAb(e);
-    else if (tu === 'abgabe-zu') { if (st.abgabe && !st.abgabe.lauf) st.abgabe = null; schliesseBlatt(); zeichne(); }
+    else if (tu === 'abgabe-zu') {
+      if (st.abgabe && !st.abgabe.lauf) st.abgabe = null;
+      // Nach dem Abgeben zurück dorthin, wo man Neues auswählt: Was oben ist, verlässt die Seite.
+      var fertig = st.abgabeFertig ? einsatz(st.abgabeFertig) : null; st.abgabeFertig = null;
+      if (fertig) {
+        fertig.fotos = fertig.fotos.filter(function (id) {
+          var x = st.fotos[id]; if (!x || !x.abgegeben) return true;
+          if (urls[id]) { URL.revokeObjectURL(urls[id]); delete urls[id]; }
+          delete st.fotos[id]; return false;
+        });
+        raeumeAuf();
+        st.sicht = { name: Object.keys(st.fotos).length ? 'liste' : 'start' };
+      }
+      schliesseBlatt(); zeichne();
+    }
+    else if (tu === 'home-weg') { try { localStorage.setItem('sdb_abgabe_home_weg', '1'); } catch (err) { /* privater Modus */ } zeichne(); }
     else if (tu === 'leeren') {
       zeigeBlatt('<div class="blatt-koerper"><h2>Alles leeren?</h2><p>Die Seite vergisst alle Fotos und deine Zuordnungen. In deiner Galerie bleibt alles, wie es ist.</p>' +
         '<div class="blatt-reihe"><button class="knopf still" data-tu="zu">Abbrechen</button><button class="knopf haupt" data-tu="leeren-ja">Leeren</button></div></div>');
@@ -620,6 +716,7 @@
     knopf.disabled = true; knopf.textContent = 'Melde an …';
     A.anmelden(form.email.value, form.passwort.value).then(function () {
       form.passwort.value = '';
+      ladeVorgaenge();
       var e = danach ? einsatz(danach) : null;
       if (e && st.sicht.name === 'einsatz' && st.sicht.id === e.id) blattAbgeben(e); else { schliesseBlatt(); melde('Angemeldet'); }
     }, function (err) {
@@ -633,6 +730,7 @@
   // ---------- Prüf-Haken (für den Test im Browser; erfundene Fotos ohne Dateien) ----------
   window.__abgabe = {
     stand: function () { return st; },
+    ladeVorgaenge: ladeVorgaenge,
     zeichne: zeichne,
     lade: function (liste) {            // [{ t, lat, lon, hpe, weit, p, farbe }]
       var kette = Promise.resolve();
@@ -656,4 +754,7 @@
   // Solange Fotos in der Seite liegen, vor dem Verlassen warnen (am iPhone greift das nicht immer).
   window.addEventListener('beforeunload', function (ev) { if (Object.keys(st.fotos).length) { ev.preventDefault(); ev.returnValue = ''; } });
   zeichne();
+  ladeVorgaenge();
+  // Zurück in der Seite (z. B. nach dem Fotografieren): nachsehen, ob am Rechner ein anderer Vorgang offen ist.
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - vorgangZeit > 15000) ladeVorgaenge(); });
 })();
