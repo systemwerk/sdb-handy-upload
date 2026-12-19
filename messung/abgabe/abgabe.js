@@ -119,6 +119,7 @@
   }
   // Als App aufs Handy: Wer den Link wieder suchen muss, nutzt die Seite nicht mehr (Tims Einwand vom 19.12.2026).
   // Deshalb drei Bilder statt Text – am Start und noch einmal direkt nach der ersten gelungenen Abgabe.
+  // Der Weg ist am 19.12.2026 im iPhone-Simulator nachgegangen: „Teilen“ steckt hinter •••, „Zum Home-Bildschirm“ hinter „Mehr anzeigen“.
   // Android bietet einen echten Installieren-Knopf (beforeinstallprompt); am iPhone führt der Weg immer über „Teilen“.
   var installFrage = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installFrage = e; if (!blatt.open && !st.lauf) zeichne(); });
@@ -136,8 +137,8 @@
     }
     return '<div class="home"' + (imBlatt ? ' data-im-blatt' : '') + '>' + kopf +
       '<ol class="home-schritte">' +
-        '<li><span class="home-bild">' + ic('ios-teilen') + '</span><span>Unten auf <b>Teilen</b> tippen</span></li>' +
-        '<li><span class="home-bild">' + ic('home-plus') + '</span><span><b>Zum Home-Bildschirm</b> wählen</span></li>' +
+        '<li><span class="home-bild">' + ic('ios-teilen') + '</span><span>In Safari unten <b>•••</b>, dann <b>Teilen</b></span></li>' +
+        '<li><span class="home-bild">' + ic('home-plus') + '</span><span><b>Zum Home-Bildschirm</b> (evtl. unter „Mehr anzeigen“)</span></li>' +
         '<li><span class="home-bild app">' + ic('fotos') + '</span><span>Dort öffnen, einmal anmelden</span></li>' +
       '</ol>' +
       (imBlatt ? '' : '<button class="knopf still klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
