@@ -238,7 +238,17 @@ details.raus .raster { grid-template-columns: repeat(3, 1fr); opacity: .7; }
 .gesucht.klein .gesucht-zeichen { width: 30px; height: 30px; }
 .karte-vorgang { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--blau); margin: -6px 0 12px; text-align: left; }
 .karte-vorgang .ic { width: 16px; height: 16px; flex: none; }
-.hinweis.home { margin: 6px 0 0; text-align: left; }
+.home { text-align: left; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); padding: 14px; display: grid; gap: 12px; }
+.home > strong { font-size: 17px; font-weight: 700; }
+.home-schritte { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.home-schritte li { display: grid; gap: 8px; justify-items: center; text-align: center; font-size: 13px; line-height: 1.3; color: var(--text2); position: relative; }
+.home-schritte li + li::before { content: ''; position: absolute; left: -8px; top: 26px; width: 8px; height: 2px; background: var(--linie); }
+.home-schritte b { color: var(--text); font-weight: 600; }
+.home-bild { width: 54px; height: 54px; border-radius: 14px; background: var(--blau-hell); color: var(--blau); display: grid; place-items: center; }
+.home-bild .ic { width: 26px; height: 26px; }
+.home-bild.app { background: var(--blau); color: #fff; box-shadow: 0 4px 10px rgba(37, 99, 235, .35); }
+.home .knopf.klein { justify-self: start; }
+.blatt .home { margin: 4px 0 14px; background: var(--grund); border: 0; }
 
 /* ---------- Anmelden: oben, damit die Tastatur die Felder nicht verdeckt ---------- */
 .blatt.oben { margin-top: 0; margin-bottom: auto; border-radius: 0 0 20px 20px; padding-top: env(safe-area-inset-top); }
