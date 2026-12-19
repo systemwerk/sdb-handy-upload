@@ -1,6 +1,6 @@
 {
-  "name": "Fotos abgeben",
-  "short_name": "Fotos abgeben",
+  "name": "Mighty Office Bilder",
+  "short_name": "Mighty Office Bilder",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
