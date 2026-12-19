@@ -14,6 +14,8 @@
   // Q-foto-…): nur bei unterirdischen Schäden, Firmierung nie. Ob ein Schaden unterirdisch ist, weiß erst das Formular;
   // hier gilt ein Einsatz mit Tiefenlage-Fotos als unterirdisch, einer ohne (z. B. ein APL) nicht.
   var KATS = [
+    // Nicht unterirdische Schäden: Mighty verlangt dann nur „Situation vor Ort“ (Tims Praxisfall vom 19.12.2026).
+    { id: 'situation', name: 'Situation vor Ort', pflicht: false },
     { id: 'umfeld', name: 'Umfeld', pflicht: true },
     { id: 'vorher', name: 'Vorher + Beweis', pflicht: true },
     { id: 'tiefenlage', name: 'Tiefenlage', pflicht: true },
@@ -59,7 +61,8 @@
   function fotosVon(e) { return e.fotos.map(function (id) { return st.fotos[id]; }).filter(Boolean); }
   function einsatz(id) { for (var i = 0; i < st.einsaetze.length; i++) if (st.einsaetze[i].id === id) return st.einsaetze[i]; return null; }
   function url(f) { if (!urls[f.id] && f.bild) urls[f.id] = URL.createObjectURL(f.bild); return urls[f.id] || ''; }
-  function kat(f) { return f.raus ? 'raus' : (f.katHand || f.katAuto || 'offen'); }
+  // f.sit: Der Vorgang am Rechner verlangt „Situation vor Ort“ – dann gehört alles dorthin, außer einem erkannten Lageplan.
+  function kat(f) { return f.raus ? 'raus' : (f.katHand || (f.sit && f.katAuto !== 'lageplan' ? 'situation' : f.katAuto) || 'offen'); }
   function frageKey(eid, q) { return q.art + '|' + q.fotos.slice().sort().join(','); }
 
   // ---------- Hinweise vom Rechner: was gesucht ist ----------
@@ -93,6 +96,8 @@
       var beste = null, wert = 0;
       st.vorgaenge.forEach(function (v) { var p = passung(e, v); if (p > wert) { wert = p; beste = v; } });
       e.vorgang = beste;
+      var sit = !!(beste && Array.isArray(beste.pflicht) && beste.pflicht.indexOf('situation') >= 0);
+      e.fotos.forEach(function (id) { var f = st.fotos[id]; if (f) f.sit = sit; });
     });
   }
   var vorgangZeit = 0;
@@ -755,6 +760,8 @@
   window.__abgabe = {
     stand: function () { return st; },
     ladeVorgaenge: ladeVorgaenge,
+    ordneZu: ordneZu,
+    kat: kat,
     zeichne: zeichne,
     lade: function (liste) {            // [{ t, lat, lon, hpe, weit, p, farbe }]
       var kette = Promise.resolve();
