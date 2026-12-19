@@ -117,14 +117,30 @@
         (adr && v.sm ? '<span class="leise">SM ' + h(v.sm) + '</span>' : '')) +
       '</div></section>';
   }
-  // „Zum Home-Bildschirm“: einmal zeigen, bis man es wegtippt. In der abgelegten App selbst nie.
-  function htmlHome() {
-    var alsApp = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches), weg = false;
+  // Als App aufs Handy: Wer den Link wieder suchen muss, nutzt die Seite nicht mehr (Tims Einwand vom 19.12.2026).
+  // Deshalb drei Bilder statt Text – am Start und noch einmal direkt nach der ersten gelungenen Abgabe.
+  // Android bietet einen echten Installieren-Knopf (beforeinstallprompt); am iPhone führt der Weg immer über „Teilen“.
+  var installFrage = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installFrage = e; if (!blatt.open && !st.lauf) zeichne(); });
+  window.addEventListener('appinstalled', function () { installFrage = null; try { localStorage.setItem('sdb_abgabe_home_weg', '1'); } catch (e) { /* privater Modus */ } if (!blatt.open) zeichne(); });
+  function alsApp() { return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+  function htmlHome(imBlatt) {
+    var weg = false;
     try { weg = localStorage.getItem('sdb_abgabe_home_weg') === '1'; } catch (e) { /* privater Modus */ }
-    if (alsApp || weg) return '';
-    return '<div class="hinweis home">' + ic('plus') + '<div><strong>Als App auf den Home-Bildschirm</strong>' +
-      '<span>In Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Dort einmal neu anmelden.</span>' +
-      '<span class="hinweis-knoepfe"><button class="knopf klein" data-tu="home-weg">Verstanden</button></span></div></div>';
+    if (alsApp() || (weg && !imBlatt)) return '';
+    var kopf = '<strong>' + (imBlatt ? 'Beim nächsten Mal ohne Link suchen' : 'Als App aufs Handy legen') + '</strong>';
+    if (installFrage) {
+      return '<div class="home"' + (imBlatt ? ' data-im-blatt' : '') + '>' + kopf +
+        '<button class="knopf haupt breit" data-tu="installieren">' + ic('plus') + '<span>Als App installieren</span></button>' +
+        (imBlatt ? '' : '<button class="knopf still klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
+    }
+    return '<div class="home"' + (imBlatt ? ' data-im-blatt' : '') + '>' + kopf +
+      '<ol class="home-schritte">' +
+        '<li><span class="home-bild">' + ic('ios-teilen') + '</span><span>Unten auf <b>Teilen</b> tippen</span></li>' +
+        '<li><span class="home-bild">' + ic('home-plus') + '</span><span><b>Zum Home-Bildschirm</b> wählen</span></li>' +
+        '<li><span class="home-bild app">' + ic('fotos') + '</span><span>Dort öffnen, einmal anmelden</span></li>' +
+      '</ol>' +
+      (imBlatt ? '' : '<button class="knopf still klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
   }
 
   // ---------- Kein Speicher ----------
@@ -409,7 +425,7 @@
       notiere('abgegeben', { einsatz: e.id, fotos: r.n, rechner: r.rechner });
       zeigeBlatt('<div class="blatt-koerper fertig"><div class="fertig-zeichen">' + ic('haken') + '</div><h2>Abgegeben</h2>' +
         '<p>' + anz(r.n, 'Foto taucht', 'Fotos tauchen') + ' am Rechner von selbst im Foto-Assistenten auf.</p>' +
-        '<button class="knopf haupt breit" data-tu="abgabe-zu">Fertig</button></div>');
+        htmlHome(true) + '<button class="knopf haupt breit" data-tu="abgabe-zu">Fertig</button></div>');
       zeichneHinten();
     }, function (err) {
       if (st.abgabe) st.abgabe.lauf = err.lauf || st.abgabe.lauf;
@@ -571,7 +587,7 @@
       var rausHtml = raus.length ? '<details class="gruppe raus"><summary>Aussortiert (' + raus.length + ')</summary><div class="raster">' + raus.map(function (f) { return kachel(f); }).join('') + '</div></details>' : '';
       var offenText = s.fehlt.length ? '<span class="warn">' + ic('fehlt') + (s.fehlt.length === 1 ? '1 Kategorie fehlt' : s.fehlt.length + ' Kategorien fehlen') + '</span>' :
         offen.length ? '<span class="warn">' + ic('frage') + anz(offen.length, 'Foto', 'Fotos') + ' ohne Kategorie</span>' : '<span class="gut">' + ic('haken') + 'Nichts offen</span>';
-      var fuss = s.abgegeben ? '<div class="fuss schwebt fertig"><div class="fuss-text gut">' + ic('haken') + '<span>Abgegeben. Am Rechner im Foto-Assistenten übernehmen.</span></div></div>' :
+      var fuss = s.abgegeben ? '<div class="fuss schwebt fertig"><div class="fuss-text gut">' + ic('haken') + '<span>Abgegeben. Die Fotos tauchen am Rechner von selbst auf.</span></div></div>' :
         '<div class="fuss schwebt"><div class="fuss-stand"><b>' + (s.zuGeben.length < s.n ? anz(s.zuGeben.length, 'neues Foto', 'neue Fotos') : anz(s.n, 'Foto', 'Fotos')) + '</b>' + offenText + '</div>' +
         '<button class="knopf haupt" data-tu="abgeben"' + (s.zuGeben.length ? '' : ' disabled') + '><span>Abgeben</span></button></div>';
       koerper = offenHtml + gruppen + rausHtml + fuss;
@@ -651,6 +667,11 @@
         st.sicht = { name: Object.keys(st.fotos).length ? 'liste' : 'start' };
       }
       schliesseBlatt(); zeichne();
+    }
+    else if (tu === 'installieren') {
+      var f = installFrage; installFrage = null;
+      if (f) { try { f.prompt(); } catch (err) { /* schon gezeigt */ } }
+      if (!blatt.open) zeichne();
     }
     else if (tu === 'home-weg') { try { localStorage.setItem('sdb_abgabe_home_weg', '1'); } catch (err) { /* privater Modus */ } zeichne(); }
     else if (tu === 'leeren') {
