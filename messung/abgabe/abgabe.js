@@ -133,7 +133,7 @@
     if (installFrage) {
       return '<div class="home"' + (imBlatt ? ' data-im-blatt' : '') + '>' + kopf +
         '<button class="knopf haupt breit" data-tu="installieren">' + ic('plus') + '<span>Als App installieren</span></button>' +
-        (imBlatt ? '' : '<button class="knopf still klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
+        (imBlatt ? '' : '<button class="knopf klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
     }
     return '<div class="home"' + (imBlatt ? ' data-im-blatt' : '') + '>' + kopf +
       '<ol class="home-schritte">' +
@@ -143,7 +143,7 @@
         '<li><span class="home-bild">' + ic('home-plus') + '</span><span><b>Zum Home-Bildschirm</b></span></li>' +
         '<li><span class="home-bild app">' + ic('fotos') + '</span><span>Oben rechts <b>Hinzufügen</b> – fertig</span></li>' +
       '</ol>' +
-      (imBlatt ? '' : '<button class="knopf still klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
+      (imBlatt ? '' : '<button class="knopf klein" data-tu="home-weg">Nicht mehr zeigen</button>') + '</div>';
   }
 
   // ---------- Kein Speicher ----------
