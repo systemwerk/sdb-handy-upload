@@ -1,6 +1,6 @@
 {
   "name": "Mighty Office Bilder",
-  "short_name": "Mighty Office Bilder",
+  "short_name": "Mighty Bilder",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
