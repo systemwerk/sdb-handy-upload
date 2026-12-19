@@ -246,7 +246,7 @@ details.raus .raster { grid-template-columns: repeat(3, 1fr); opacity: .7; }
 .home-bild { width: 40px; height: 40px; border-radius: 11px; background: var(--blau-hell); color: var(--blau); display: grid; place-items: center; }
 .home-bild .ic { width: 22px; height: 22px; }
 .home-bild.app { background: var(--blau); color: #fff; box-shadow: 0 3px 8px rgba(37, 99, 235, .35); }
-.home .knopf.klein { justify-self: start; }
+.home .knopf.klein { justify-self: start; background: var(--grund); }
 .blatt .home { margin: 4px 0 14px; background: var(--grund); border: 0; }
 
 /* ---------- Anmelden: oben, damit die Tastatur die Felder nicht verdeckt ---------- */
